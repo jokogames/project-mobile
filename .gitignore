@@ -7,3 +7,4 @@
 *.keystore
 !android/dev.keystore
 /server-data
+CLAUDE.local.md

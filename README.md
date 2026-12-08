@@ -6,12 +6,11 @@ tout est généré par le code.
 
 ## Télécharger l'APK
 
-Chaque push déclenche le workflow **Build** (GitHub Actions) qui publie une Release
-**« Itération N »** avec `neonforge.apk`. Depuis le téléphone, ouvre la page
-*Releases* du dépôt, télécharge `neonforge.apk` et installe-le (autoriser les
-« sources inconnues » la première fois). Toutes les itérations sont signées avec la
-même clé de test (`android/dev.keystore`), donc chaque APK s'installe par-dessus le
-précédent sans perdre son profil ni ses mondes.
+Page de téléchargement : <https://primo-ideas.xyz/project-mobile/>. Ouvre-la depuis le
+téléphone, télécharge `neonforge.apk` et installe-le (autoriser les « sources
+inconnues » la première fois). Les APK sont aussi attachés aux *Releases* du dépôt.
+Toutes les versions sont signées avec la même clé de test (`android/dev.keystore`),
+donc chaque APK s'installe par-dessus le précédent sans perdre son profil ni ses mondes.
 
 ## Jouer
 
@@ -40,15 +39,28 @@ cargo run --release -p neon_server -- --port 7878 --name "Mon monde" --data ./se
 ```
 
 Un serveur = une instance de monde (sauvegardée dans `server-data/world.bin`). Le
-binaire Linux est aussi attaché à chaque Release. Pour qu'un APK propose un
+binaire Linux est aussi publié avec chaque version. Pour qu'un APK propose un
 « Serveur public », définis la variable de dépôt `NEON_DEFAULT_SERVER`
 (ex. `ws://mon.serveur:7878`).
+
+## Publier une version
+
+La CI ne tourne que sur un tag `v*`, qui doit correspondre à la version de
+`Cargo.toml` (`[workspace.package]`) : vérifications (fmt, clippy, tests), APK,
+serveur Linux, Release GitHub, puis mise en ligne de la page de téléchargement.
+Voir [docs/deploy.md](docs/deploy.md).
+
+```sh
+# après avoir passé la version de Cargo.toml à 0.2.0
+git tag v0.2.0 && git push origin v0.2.0
+```
 
 ## Développement
 
 ```sh
 cargo run -p neonforge            # client desktop
-cargo test -p neon_shared -p neon_server
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 APK en local (SDK + NDK Android requis) :
@@ -59,4 +71,4 @@ cargo ndk -t arm64-v8a -P 26 -o android/app/src/main/jniLibs build --release -p 
 gradle -p android assembleRelease   # → android/app/build/outputs/apk/release/
 ```
 
-Voir [ARCHITECTURE.md](ARCHITECTURE.md).
+Voir [docs/architecture.md](docs/architecture.md).
