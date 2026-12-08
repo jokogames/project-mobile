@@ -45,3 +45,5 @@ DEPLOY_HOST=exemple.org DEPLOY_USER=root ./deploy/deploy.sh v0.2.0 neonforge.apk
   n'est nécessaire, seulement le dossier `project-mobile/`.
 - Le client ne gère pas encore `wss://` (ewebsock compilé sans TLS) : un serveur
   public derrière HTTPS demandera d'activer TLS côté client.
+- Identifiant Android : `com.jokogames.neonforge` (depuis la v0.1.1 ; la v0.1.0 utilisait
+  un autre identifiant et doit être désinstallée à la main).

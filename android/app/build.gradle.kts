@@ -8,11 +8,11 @@ val versionCodeProp = (project.findProperty("neonVersionCode") as String?)?.toIn
 val versionNameProp = (project.findProperty("neonVersionName") as String?) ?: "0.1.0-dev"
 
 android {
-    namespace = "com.primogames.neonforge"
+    namespace = "com.jokogames.neonforge"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.primogames.neonforge"
+        applicationId = "com.jokogames.neonforge"
         minSdk = 26
         targetSdk = 35
         versionCode = versionCodeProp

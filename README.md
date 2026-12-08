@@ -6,7 +6,7 @@ tout est généré par le code.
 
 ## Télécharger l'APK
 
-Page de téléchargement : <https://primo-ideas.xyz/project-mobile/>. Ouvre-la depuis le
+Page de téléchargement : <https://jokogames.com/project-mobile/>. Ouvre-la depuis le
 téléphone, télécharge `neonforge.apk` et installe-le (autoriser les « sources
 inconnues » la première fois). Les APK sont aussi attachés aux *Releases* du dépôt.
 Toutes les versions sont signées avec la même clé de test (`android/dev.keystore`),
