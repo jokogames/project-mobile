@@ -1,11 +1,11 @@
-//! Découverte des parties en réseau local (UDP).
+//! LAN game discovery (UDP).
 //!
-//! Le client envoie en broadcast `MAGIC + '?'` sur `DISCOVERY_PORT` ; chaque
-//! serveur découvrable répond en unicast `MAGIC + '!' + DiscoveryInfo`.
+//! The client broadcasts `MAGIC + '?'` on `DISCOVERY_PORT`; every discoverable
+//! server answers in unicast with `MAGIC + '!' + DiscoveryInfo`.
 
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use neon_shared::protocol::{DISCOVERY_MAGIC, DISCOVERY_PORT};
@@ -41,7 +41,7 @@ where
     let sock = match UdpSocket::bind((Ipv4Addr::UNSPECIFIED, DISCOVERY_PORT)) {
         Ok(s) => s,
         Err(e) => {
-            log::warn!("Découverte LAN indisponible (port {DISCOVERY_PORT}) : {e}");
+            log::warn!("LAN discovery unavailable (port {DISCOVERY_PORT}): {e}");
             return None;
         }
     };
@@ -53,12 +53,16 @@ where
         .spawn(move || {
             let mut buf = [0u8; 64];
             while !flag.load(Ordering::Relaxed) {
-                let Ok((n, from)) = sock.recv_from(&mut buf) else { continue };
+                let Ok((n, from)) = sock.recv_from(&mut buf) else {
+                    continue;
+                };
                 if n >= 9 && &buf[..8] == DISCOVERY_MAGIC && buf[8] == b'?' {
                     let (name, players) = info();
                     let mut reply = DISCOVERY_MAGIC.to_vec();
                     reply.push(b'!');
-                    reply.extend(postcard::to_stdvec(&DiscoveryInfo { name, port: ws_port, players }).unwrap_or_default());
+                    reply.extend(
+                        postcard::to_stdvec(&DiscoveryInfo { name, port: ws_port, players }).unwrap_or_default(),
+                    );
                     let _ = sock.send_to(&reply, from);
                 }
             }
@@ -67,9 +71,11 @@ where
     Some(Responder { stop })
 }
 
-/// Envoie une requête de découverte et collecte les réponses pendant `wait`.
+/// Sends a discovery query and collects answers for `wait`.
 pub fn probe(wait: Duration) -> Vec<(SocketAddr, DiscoveryInfo)> {
-    let Ok(sock) = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)) else { return vec![] };
+    let Ok(sock) = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)) else {
+        return vec![];
+    };
     let _ = sock.set_broadcast(true);
     let _ = sock.set_read_timeout(Some(Duration::from_millis(100)));
     let mut query = DISCOVERY_MAGIC.to_vec();
@@ -86,8 +92,12 @@ pub fn probe(wait: Duration) -> Vec<(SocketAddr, DiscoveryInfo)> {
     let mut found: Vec<(SocketAddr, DiscoveryInfo)> = Vec::new();
     let mut buf = [0u8; 512];
     while std::time::Instant::now() < deadline {
-        let Ok((n, from)) = sock.recv_from(&mut buf) else { continue };
-        if n > 9 && &buf[..8] == DISCOVERY_MAGIC && buf[8] == b'!'
+        let Ok((n, from)) = sock.recv_from(&mut buf) else {
+            continue;
+        };
+        if n > 9
+            && &buf[..8] == DISCOVERY_MAGIC
+            && buf[8] == b'!'
             && let Ok(info) = postcard::from_bytes::<DiscoveryInfo>(&buf[9..n])
         {
             let addr = SocketAddr::new(from.ip(), info.port);
@@ -99,7 +109,7 @@ pub fn probe(wait: Duration) -> Vec<(SocketAddr, DiscoveryInfo)> {
     found
 }
 
-/// Adresse IPv4 locale (LAN) de la machine, sans envoyer de paquet.
+/// Local (LAN) IPv4 address of this machine, found without sending any packet.
 pub fn local_ipv4() -> Option<Ipv4Addr> {
     let s = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
     s.connect((Ipv4Addr::new(10, 254, 254, 254), 1)).ok()?;

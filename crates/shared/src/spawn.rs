@@ -1,16 +1,16 @@
-//! Choix du point d'apparition d'un nouveau joueur.
+//! Spawn point selection for a new player.
 //!
-//! Règle : on apparaît à une distance aléatoire (entre `MIN_DIST` et `MAX_DIST`)
-//! d'un « ancrage » tiré au hasard — un joueur connecté de préférence, sinon un
-//! monument existant, sinon le centre du monde — sans jamais être trop près d'un
-//! autre monument. On est donc près des autres sans se marcher dessus.
+//! Rule: spawn at a random distance (between `MIN_DIST` and `MAX_DIST`) from a
+//! randomly picked anchor — preferably a connected player, else an existing
+//! monument, else the world center — never too close to another monument. Players
+//! end up near each other without overlapping.
 
 use crate::rng::Rng;
-use crate::{dist2, Pos};
+use crate::{Pos, dist2};
 
 pub const MIN_DIST: f32 = 60.0;
 pub const MAX_DIST: f32 = 160.0;
-/// Distance minimale entre deux monuments.
+/// Minimum distance between two monuments.
 pub const MONUMENT_SPACING: f32 = 45.0;
 
 pub fn choose_spawn(rng: &mut Rng, online: &[Pos], monuments: &[Pos], world_radius: f32) -> Pos {
@@ -25,7 +25,7 @@ pub fn choose_spawn(rng: &mut Rng, online: &[Pos], monuments: &[Pos], world_radi
 
     let mut best: Option<(f32, Pos)> = None;
     for attempt in 0..96 {
-        // On élargit progressivement la zone si l'endroit est encombré.
+        // Gradually widen the search area when the spot is crowded.
         let widen = 1.0 + (attempt / 24) as f32 * 0.75;
         let anchor = anchors[(rng.next_u64() % anchors.len() as u64) as usize];
         let angle = rng.range_f32(0.0, std::f32::consts::TAU);
@@ -37,10 +37,7 @@ pub fn choose_spawn(rng: &mut Rng, online: &[Pos], monuments: &[Pos], world_radi
         if r > limit {
             p = [p[0] / r * limit, p[1] / r * limit];
         }
-        let nearest = monuments
-            .iter()
-            .map(|m| dist2(*m, p))
-            .fold(f32::INFINITY, f32::min);
+        let nearest = monuments.iter().map(|m| dist2(*m, p)).fold(f32::INFINITY, f32::min);
         if nearest >= MONUMENT_SPACING * MONUMENT_SPACING {
             return p;
         }

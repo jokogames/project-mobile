@@ -1,4 +1,4 @@
-//! Petits outils d'interface : boutons néon et actions.
+//! Small UI helpers: neon buttons and actions.
 
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
@@ -7,7 +7,7 @@ use bevy::ui_widgets::{Activate, Button};
 
 use crate::palette;
 
-/// Action déclenchée par un bouton.
+/// Action fired by a button.
 #[derive(Component, Clone, Debug, PartialEq)]
 pub enum UiAction {
     Solo,
@@ -26,7 +26,7 @@ pub enum UiAction {
 #[derive(Message, Clone, Debug)]
 pub struct UiActionFired(pub UiAction);
 
-/// Style d'un bouton néon (teinte).
+/// Neon button style (hue).
 #[derive(Component, Clone, Copy)]
 pub struct NeonButton {
     pub hue: f32,
@@ -36,9 +36,7 @@ pub struct UiKitPlugin;
 
 impl Plugin for UiKitPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<UiActionFired>()
-            .add_observer(on_activate)
-            .add_systems(Update, style_buttons);
+        app.add_message::<UiActionFired>().add_observer(on_activate).add_systems(Update, style_buttons);
     }
 }
 
@@ -49,14 +47,10 @@ fn on_activate(ev: On<Activate>, q: Query<&UiAction>, mut out: MessageWriter<UiA
 }
 
 pub fn text(s: impl Into<String>, size: f32, color: Color) -> impl Bundle {
-    (
-        Text::new(s),
-        TextFont { font_size: FontSize::Px(size), ..default() },
-        TextColor(color),
-    )
+    (Text::new(s), TextFont { font_size: FontSize::Px(size), ..default() }, TextColor(color))
 }
 
-/// Bouton néon standard.
+/// Standard neon button.
 pub fn button(label: impl Into<String>, hue: f32, width: Val, action: UiAction) -> impl Bundle {
     (
         Button,
@@ -79,7 +73,7 @@ pub fn button(label: impl Into<String>, hue: f32, width: Val, action: UiAction) 
     )
 }
 
-/// Petit bouton (réglages).
+/// Small button (settings).
 pub fn small_button(label: impl Into<String>, hue: f32, action: UiAction) -> impl Bundle {
     (
         Button,
@@ -102,7 +96,7 @@ pub fn small_button(label: impl Into<String>, hue: f32, action: UiAction) -> imp
     )
 }
 
-/// Petite touche carrée (clavier d'adresse).
+/// Small square key (address keypad).
 pub fn key(label: impl Into<String>, hue: f32, action: UiAction) -> impl Bundle {
     (
         Button,

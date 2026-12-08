@@ -1,5 +1,5 @@
-//! Données locales persistantes : identité du joueur, préférences, sauvegardes
-//! des mondes locaux (solo / hôte LAN).
+//! Persistent local data: player identity, preferences, local world saves
+//! (solo / LAN host).
 
 use std::hash::{BuildHasher, Hasher};
 use std::path::PathBuf;
@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use bevy::prelude::*;
 use neon_shared::ids::PlayerSecret;
 
-/// Dossier de données de l'application (calculé une fois).
+/// Application data directory (computed once).
 pub fn data_dir() -> PathBuf {
     static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     DIR.get_or_init(compute_data_dir).clone()
@@ -55,10 +55,7 @@ fn random_u128() -> u128 {
         let mut h = std::collections::hash_map::RandomState::new().build_hasher();
         h.write_u64(i);
         h.write_u128(
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0),
         );
         out = (out << 64) | h.finish() as u128;
     }
@@ -109,7 +106,7 @@ impl Profile {
             let _ = std::fs::create_dir_all(d);
         }
         if let Err(e) = std::fs::write(&path, text) {
-            warn!("Impossible d'écrire le profil {} : {e}", path.display());
+            warn!("Cannot write profile {}: {e}", path.display());
         }
     }
 }

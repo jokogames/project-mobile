@@ -1,21 +1,21 @@
-//! Génération procédurale déterministe du décor, par chunks.
-//! Même graine de monde => même décor, sur tous les clients et serveurs.
-//! Ces éléments serviront de base aux gisements de ressources de l'usine.
+//! Deterministic procedural scenery generation, per chunk.
+//! Same world seed => same scenery on every client and server.
+//! These features will become the factory's resource deposits.
 
-use crate::rng::{hash_seed, Rng};
 use crate::Pos;
+use crate::rng::{Rng, hash_seed};
 
 pub const CHUNK_SIZE: f32 = 48.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FeatureKind {
-    /// Petit cristal (futur gisement).
+    /// Small crystal (future deposit).
     Crystal,
-    /// Bloc / monolithe bas.
+    /// Low block / monolith.
     Block,
-    /// Anneau posé au sol.
+    /// Ring lying on the ground.
     Ring,
-    /// Amas de petites pyramides.
+    /// Cluster of small pyramids.
     Shards,
 }
 
@@ -33,7 +33,7 @@ pub fn chunk_of(p: Pos) -> (i32, i32) {
     ((p[0] / CHUNK_SIZE).floor() as i32, (p[1] / CHUNK_SIZE).floor() as i32)
 }
 
-/// Biome très simple : une teinte dominante qui varie lentement dans l'espace.
+/// Very simple biome: a dominant hue that drifts slowly across space.
 pub fn region_hue(world_seed: u64, p: Pos) -> f32 {
     let s = (world_seed % 360) as f32;
     let a = (p[0] * 0.0021).sin() + (p[1] * 0.0017 + 1.3).cos();
@@ -51,10 +51,8 @@ pub fn chunk_features(world_seed: u64, cx: i32, cy: i32) -> Vec<Feature> {
     };
     let mut out = Vec::with_capacity(n);
     for _ in 0..n {
-        let pos = [
-            (cx as f32 + rng.range_f32(0.1, 0.9)) * CHUNK_SIZE,
-            (cy as f32 + rng.range_f32(0.1, 0.9)) * CHUNK_SIZE,
-        ];
+        let pos =
+            [(cx as f32 + rng.range_f32(0.1, 0.9)) * CHUNK_SIZE, (cy as f32 + rng.range_f32(0.1, 0.9)) * CHUNK_SIZE];
         let kind = match rng.range_u32(0, 9) {
             0..=3 => FeatureKind::Crystal,
             4..=5 => FeatureKind::Block,

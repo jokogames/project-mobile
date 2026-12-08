@@ -1,14 +1,14 @@
-//! Serveur d'instance de monde.
+//! World instance server.
 //!
-//! Un serveur fait tourner **une** instance de monde. Le même code tourne :
-//! - en serveur dédié (`neon-server`),
-//! - embarqué dans le client pour le mode solo (écoute sur 127.0.0.1 seulement),
-//! - embarqué dans le client pour héberger une partie en réseau local.
+//! A server runs **one** world instance. The same code runs:
+//! - as a dedicated server (`neon-server`),
+//! - embedded in the client for solo play (listening on 127.0.0.1 only),
+//! - embedded in the client to host a LAN game.
 //!
-//! Le client passe donc toujours par le même chemin réseau, solo compris.
+//! The client therefore always goes through the same network path, solo included.
 
 pub mod discovery;
 pub mod net;
 pub mod world;
 
-pub use net::{start_in_background, ServerConfig, ServerHandle};
+pub use net::{ServerConfig, ServerHandle, start_in_background};

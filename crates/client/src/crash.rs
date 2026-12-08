@@ -1,10 +1,11 @@
-//! Diagnostic des plantages sur téléphone (sans câble ni logcat).
+//! On-device crash diagnostics (no cable, no logcat).
 //!
-//! - Un hook de panique écrit le message dans `crash.txt` (dossier de l'app).
-//! - Un fichier témoin `running.flag` existe tant que l'app est au premier plan :
-//!   s'il est encore là au lancement suivant, l'app s'est arrêtée brutalement
-//!   (panique ou plantage natif du pilote graphique).
-//! Au lancement suivant, le menu affiche l'erreur et passe en graphismes réduits.
+//! - A panic hook writes the message to `crash.txt` (app data directory).
+//! - A `running.flag` marker exists while the app is in the foreground: if it is
+//!   still there on next launch, the app died abruptly (panic or native graphics
+//!   driver crash).
+//!
+//! On next launch, the menu shows the error and offers to share a report.
 
 use std::path::PathBuf;
 
@@ -21,16 +22,16 @@ fn flag_path() -> PathBuf {
     data_dir().join("running.flag")
 }
 
-/// Résultat de l'analyse au démarrage.
+/// Startup analysis result.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct CrashReport {
-    /// La session précédente s'est terminée brutalement.
+    /// The previous session ended abruptly.
     pub previous_crashed: bool,
-    /// Message de panique éventuel.
+    /// Panic message, if any.
     pub message: Option<String>,
 }
 
-/// À appeler tout au début : installe le hook et analyse la session précédente.
+/// Call first thing: installs the hook and inspects the previous session.
 pub fn init() -> CrashReport {
     let _ = std::fs::create_dir_all(data_dir());
     redirect_stderr();
@@ -49,7 +50,7 @@ pub fn init() -> CrashReport {
         } else if let Some(s) = info.payload().downcast_ref::<String>() {
             s.clone()
         } else {
-            "panique".to_string()
+            "panic".to_string()
         };
         let loc = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
         let text = format!(
@@ -64,8 +65,8 @@ pub fn init() -> CrashReport {
     CrashReport { previous_crashed: previous_crashed || message.is_some(), message }
 }
 
-/// Sur Android, stderr ne va nulle part : on l'envoie dans un fichier pour
-/// récupérer les messages d'abort de Rust (allocation impossible, double panique…).
+/// On Android stderr goes nowhere: send it to a file to keep Rust abort messages
+/// (allocation failure, double panic…).
 fn redirect_stderr() {
     let dir = data_dir();
     let _ = std::fs::rename(dir.join("stderr.txt"), dir.join("stderr-prev.txt"));
@@ -74,6 +75,8 @@ fn redirect_stderr() {
         use std::os::fd::IntoRawFd;
         if let Ok(f) = std::fs::File::create(dir.join("stderr.txt")) {
             let fd = f.into_raw_fd();
+            // SAFETY: `fd` is a valid, owned descriptor we leak on purpose; dup2
+            // onto fd 2 has no memory-safety implications.
             unsafe {
                 libc::dup2(fd, 2);
             }
@@ -97,11 +100,11 @@ impl Plugin for CrashPlugin {
     }
 }
 
-/// Passer en arrière-plan n'est pas un plantage : on retire le témoin
-/// (Android tue souvent les apps en arrière-plan sans prévenir).
+/// Going to the background is not a crash: remove the marker, since Android
+/// often kills background apps without notice.
 fn track_lifecycle(mut events: MessageReader<AppLifecycle>, time: Res<Time<Real>>) {
     for e in events.read() {
-        info!("Cycle de vie : {e:?} à {:.2}s", time.elapsed_secs());
+        info!("Lifecycle: {e:?} at {:.2}s", time.elapsed_secs());
         match e {
             AppLifecycle::WillSuspend | AppLifecycle::Suspended => set_flag(false),
             AppLifecycle::WillResume | AppLifecycle::Running => set_flag(true),
@@ -116,7 +119,7 @@ fn on_exit(mut exit: MessageReader<AppExit>) {
     }
 }
 
-/// Journalise les événements de fenêtre (création, taille, fermeture).
+/// Logs window events (creation, resize, close).
 fn log_window_events(
     time: Res<Time<Real>>,
     mut created: MessageReader<bevy::window::WindowCreated>,
@@ -127,18 +130,18 @@ fn log_window_events(
 ) {
     let t = time.elapsed_secs();
     for _ in created.read() {
-        info!("Fenêtre créée à {t:.2}s");
+        info!("Window created at {t:.2}s");
     }
     for e in resized.read() {
-        info!("Fenêtre redimensionnée {}x{} à {t:.2}s", e.width, e.height);
+        info!("Window resized to {}x{} at {t:.2}s", e.width, e.height);
     }
     for _ in closed.read() {
-        warn!("Fenêtre fermée à {t:.2}s");
+        warn!("Window closed at {t:.2}s");
     }
     for _ in destroyed.read() {
-        warn!("Fenêtre détruite à {t:.2}s");
+        warn!("Window destroyed at {t:.2}s");
     }
     for e in exit.read() {
-        warn!("AppExit {e:?} à {t:.2}s");
+        warn!("AppExit {e:?} at {t:.2}s");
     }
 }

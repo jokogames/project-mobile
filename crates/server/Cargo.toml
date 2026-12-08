@@ -3,7 +3,7 @@ name = "neon_server"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Serveur autoritaire d'une instance de monde (dédié ou embarqué dans le client)."
+description = "Authoritative server for one world instance (dedicated or embedded in the client)."
 
 [lib]
 path = "src/lib.rs"

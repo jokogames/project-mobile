@@ -3,7 +3,7 @@ name = "neonforge"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Client du jeu (mobile d'abord, desktop et web ensuite)."
+description = "Game client (mobile first, then desktop and web)."
 
 [lib]
 name = "neonforge"
@@ -23,10 +23,10 @@ bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui"] }
 [target.'cfg(target_os = "android")'.dependencies]
 bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui", "android-native-activity"] }
 
-# Bevy ne compile que Vulkan en natif : on ajoute OpenGL ES comme moteur de secours
-# (pilotes Vulkan instables sur certains GPU Mali d'entrée de gamme).
+# Bevy only builds Vulkan natively: add OpenGL ES as a fallback backend
+# (Vulkan drivers are unstable on some entry-level Mali GPUs).
 wgpu = { version = "30", default-features = false, features = ["gles"] }
-# Appels Java (menu de partage Android) pour envoyer le rapport de plantage.
+# Java calls (Android share sheet) to send the crash report.
 jni = "0.21"
-# Redirection de stderr vers un fichier (messages d'abort de Rust).
+# Redirects stderr to a file (Rust abort messages).
 libc = "0.2"

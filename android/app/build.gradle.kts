@@ -1,5 +1,5 @@
-// Application Android minimale : une NativeActivity qui charge libneonforge.so
-// (compilée depuis Rust par cargo-ndk dans src/main/jniLibs). Aucun code Java/Kotlin.
+// Minimal Android app: a NativeActivity loading libneonforge.so (built from Rust
+// by cargo-ndk into src/main/jniLibs). No Java/Kotlin code.
 plugins {
     id("com.android.application")
 }
@@ -22,8 +22,8 @@ android {
         }
     }
 
-    // Clé de test commune et versionnée : chaque nouvel APK s'installe par-dessus
-    // le précédent sans désinstaller (et sans perdre son profil / ses mondes).
+    // Shared, committed test key: every new APK installs over the previous one
+    // without uninstalling (keeping the profile and worlds).
     signingConfigs {
         create("dev") {
             storeFile = file("../dev.keystore")
@@ -45,7 +45,7 @@ android {
 
     packaging {
         jniLibs {
-            // Bibliothèque compressée dans l'APK : téléchargement ~3x plus léger.
+            // Compressed native library in the APK: ~3x smaller download.
             useLegacyPackaging = true
         }
     }

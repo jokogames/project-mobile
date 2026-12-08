@@ -1,6 +1,6 @@
-//! Monument d'origine : la structure unique qui marque le point d'apparition
-//! originel d'un joueur. Sa forme dérive de sa graine (donc du joueur) : deux
-//! joueurs n'ont jamais le même monument.
+//! Origin monument: the unique structure marking a player's original spawn
+//! point. Its shape derives from its seed (hence from the player): no two players
+//! share the same monument.
 
 use std::collections::HashMap;
 
@@ -10,11 +10,11 @@ use neon_shared::protocol::Monument;
 use neon_shared::rng::Rng;
 
 use super::{Bob, Pulse, Spin};
+use crate::AppState;
 use crate::net::GameWorld;
 use crate::palette;
-use crate::AppState;
 
-/// Marqueur de la racine d'un monument.
+/// Monument root marker.
 #[derive(Component)]
 pub struct MonumentRoot {
     pub owner: PlayerId,
@@ -54,7 +54,7 @@ fn sync_monuments(
     }
 }
 
-/// Forme du cristal central.
+/// Central crystal shape.
 #[derive(Clone, Copy, Debug)]
 enum Core {
     Icosa,
@@ -63,7 +63,7 @@ enum Core {
     Tetra,
 }
 
-/// Construit le monument et renvoie l'entité racine.
+/// Builds the monument and returns its root entity.
 pub fn spawn_monument(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
@@ -77,7 +77,8 @@ pub fn spawn_monument(
     let sides = rng.range_u32(3, 8);
     let tiers = rng.range_u32(2, 4);
     let pillar_count = if rng.chance(0.25) { sides * 2 } else { sides };
-    let pillar_style = rng.range_u32(0, 2); // 0 uniformes, 1 spirale, 2 alternés
+    // 0 uniform, 1 spiral, 2 alternating.
+    let pillar_style = rng.range_u32(0, 2);
     let core = match rng.range_u32(0, 3) {
         0 => Core::Icosa,
         1 => Core::Octa,
@@ -103,7 +104,7 @@ pub fn spawn_monument(
         .id();
     let mut children = Vec::new();
 
-    // Socle : prismes empilés qui rétrécissent, en alternance de rotation.
+    // Base: stacked shrinking prisms with alternating rotation.
     let mut y = 0.0;
     let mut radius = rng.range_f32(5.5, 7.0);
     for i in 0..tiers {
@@ -119,8 +120,9 @@ pub fn spawn_monument(
                 ))
                 .id(),
         );
-        // Liseré néon sur l'arête supérieure.
-        let edge = meshes.add(Torus::new(radius - 0.08, radius + 0.08).mesh().minor_resolution(4).major_resolution(sides as usize));
+        // Neon trim on the top edge.
+        let edge = meshes
+            .add(Torus::new(radius - 0.08, radius + 0.08).mesh().minor_resolution(4).major_resolution(sides as usize));
         children.push(
             commands
                 .spawn((
@@ -136,7 +138,7 @@ pub fn spawn_monument(
     }
     let top = y;
 
-    // Piliers autour du socle.
+    // Pillars around the base.
     let pillar_r = rng.range_f32(0.25, 0.45);
     let ring_radius = rng.range_f32(4.2, 6.0);
     let base_h = rng.range_f32(2.5, 5.0);
@@ -146,14 +148,18 @@ pub fn spawn_monument(
         let h = match pillar_style {
             0 => base_h,
             1 => base_h * (0.5 + i as f32 / pillar_count as f32),
-            _ => if i % 2 == 0 { base_h } else { base_h * 0.55 },
+            _ => {
+                if i % 2 == 0 {
+                    base_h
+                } else {
+                    base_h * 0.55
+                }
+            }
         };
         let (x, z) = (a.cos() * ring_radius, a.sin() * ring_radius);
         let mesh = meshes.add(Cylinder::new(pillar_r, h).mesh().resolution(pillar_mesh_sides));
         children.push(
-            commands
-                .spawn((Mesh3d(mesh), MeshMaterial3d(body2.clone()), Transform::from_xyz(x, h / 2.0, z)))
-                .id(),
+            commands.spawn((Mesh3d(mesh), MeshMaterial3d(body2.clone()), Transform::from_xyz(x, h / 2.0, z))).id(),
         );
         let cap = meshes.add(Cuboid::from_length(pillar_r * 1.7));
         children.push(
@@ -169,10 +175,10 @@ pub fn spawn_monument(
         );
     }
 
-    // Cristal flottant au centre.
+    // Floating crystal in the center.
     let core_size = rng.range_f32(1.2, 1.9);
     let core_mesh = match core {
-        Core::Icosa => meshes.add(Sphere::new(core_size).mesh().ico(0).unwrap()),
+        Core::Icosa => meshes.add(Sphere::new(core_size).mesh().ico(0).unwrap_or_else(|_| octahedron(core_size))),
         Core::Octa => meshes.add(octahedron(core_size)),
         Core::Cube => meshes.add(Cuboid::from_length(core_size * 1.3)),
         Core::Tetra => meshes.add(Tetrahedron::default().mesh().build().scaled_by(Vec3::splat(core_size * 1.6))),
@@ -190,30 +196,38 @@ pub fn spawn_monument(
             .id(),
     );
 
-    // Anneaux en orbite autour du cristal.
+    // Rings orbiting the crystal.
     for i in 0..ring_count {
         let r = core_size + 1.0 + i as f32 * 0.7;
         let mesh = meshes.add(Torus::new(r - 0.06, r + 0.06).mesh().minor_resolution(6).major_resolution(48));
         let tilt = rng.range_f32(0.3, 1.3);
-        let axis = Quat::from_rotation_y(rng.range_f32(0.0, std::f32::consts::TAU)) * Vec3::new(tilt.sin(), tilt.cos(), 0.0);
+        let axis =
+            Quat::from_rotation_y(rng.range_f32(0.0, std::f32::consts::TAU)) * Vec3::new(tilt.sin(), tilt.cos(), 0.0);
         children.push(
             commands
                 .spawn((
                     Mesh3d(mesh),
                     MeshMaterial3d(if i % 2 == 0 { neon.clone() } else { neon2.clone() }),
                     Transform::from_xyz(0.0, core_y, 0.0).with_rotation(Quat::from_rotation_arc(Vec3::Y, axis)),
-                    Spin { axis: axis.normalize(), speed: rng.range_f32(0.4, 1.2) * if i % 2 == 0 { 1.0 } else { -1.0 } },
+                    Spin {
+                        axis: axis.normalize(),
+                        speed: rng.range_f32(0.4, 1.2) * if i % 2 == 0 { 1.0 } else { -1.0 },
+                    },
                 ))
                 .id(),
         );
     }
 
-    // Cercle lumineux au sol.
+    // Glowing circle on the ground.
     let ground_r = ring_radius + 2.2;
     children.push(
         commands
             .spawn((
-                Mesh3d(meshes.add(Torus::new(ground_r - 0.07, ground_r + 0.07).mesh().minor_resolution(4).major_resolution(64))),
+                Mesh3d(
+                    meshes.add(
+                        Torus::new(ground_r - 0.07, ground_r + 0.07).mesh().minor_resolution(4).major_resolution(64),
+                    ),
+                ),
                 MeshMaterial3d(neon.clone()),
                 Transform::from_xyz(0.0, 0.03, 0.0),
                 Pulse { base: Vec3::ONE, amount: 0.02, speed: 1.5 },
@@ -221,7 +235,7 @@ pub fn spawn_monument(
             .id(),
     );
 
-    // Faisceau vertical : visible de loin, pour retrouver son origine.
+    // Vertical beam, visible from afar to find one's origin.
     let beam_h = 90.0;
     children.push(
         commands
@@ -237,16 +251,16 @@ pub fn spawn_monument(
     root
 }
 
-/// Octaèdre (double pyramide à base carrée).
+/// Octahedron (square-based double pyramid).
 pub fn octahedron(size: f32) -> Mesh {
     let top = Cone { radius: size, height: size }.mesh().resolution(4).build().translated_by(Vec3::Y * size / 2.0);
-    let mut bottom = Cone { radius: size, height: size }
+    let bottom = Cone { radius: size, height: size }
         .mesh()
         .resolution(4)
         .build()
         .rotated_by(Quat::from_rotation_x(std::f32::consts::PI))
         .translated_by(Vec3::NEG_Y * size / 2.0);
     let mut m = top;
-    m.merge(&mut bottom).ok();
+    m.merge(&bottom).ok();
     m
 }

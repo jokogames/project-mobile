@@ -1,30 +1,29 @@
-//! Identités.
+//! Identities.
 //!
-//! Un joueur possède un *secret* (généré une fois sur son appareil et jamais
-//! affiché) et un identifiant public dérivé de ce secret. L'identifiant public est
-//! global : il ne dépend d'aucun monde. C'est la base qui permettra plus tard de
-//! voyager entre mondes de serveurs différents (fédération) en gardant son identité.
-//! À terme le secret deviendra une paire de clés (signature) ; le format actuel
-//! est volontairement minimal.
+//! A player owns a *secret* (generated once on their device, never displayed) and a
+//! public id derived from it. The public id is global: it does not depend on any
+//! world, which is what will later let a player travel between worlds hosted by
+//! different servers (federation) while keeping their identity. The secret is meant
+//! to become a signing key pair; the current format is deliberately minimal.
 
 use serde::{Deserialize, Serialize};
 
 use crate::rng::{hash_seed, mix64};
 
-/// Secret local du joueur. Sert d'authentification simple auprès d'un serveur.
+/// Player's local secret, used as simple authentication with a server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct PlayerSecret(pub u128);
 
-/// Identifiant public, stable, global (inter-mondes).
+/// Stable, global (cross-world) public id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct PlayerId(pub u64);
 
-/// Identifiant d'une instance de monde. Unique entre serveurs (aléatoire 64 bits),
-/// pour pouvoir un jour référencer un monde distant (portails, fédération).
+/// World instance id. Random 64-bit, hence unique across servers, so a remote world
+/// can one day be referenced (portals, federation).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct WorldId(pub u64);
 
-/// Identifiant de session réseau (valable le temps d'une connexion).
+/// Network session id, valid for one connection.
 pub type SessionId = u32;
 
 impl PlayerSecret {
@@ -36,12 +35,12 @@ impl PlayerSecret {
 }
 
 impl PlayerId {
-    /// Teinte (0..360) propre au joueur : sa couleur dans tous les mondes.
+    /// Player's own hue (0..360): their color in every world.
     pub fn hue(&self) -> f32 {
         (mix64(self.0 ^ 0xC010) % 3600) as f32 / 10.0
     }
 
-    /// Nom par défaut lisible, ex. « Pilote-7F3A ».
+    /// Readable default name, e.g. "Pilote-7F3A".
     pub fn default_name(&self) -> String {
         format!("Pilote-{:04X}", (self.0 >> 48) as u16)
     }

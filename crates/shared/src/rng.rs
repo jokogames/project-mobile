@@ -1,6 +1,6 @@
-//! Petit générateur pseudo-aléatoire déterministe et portable (SplitMix64).
-//! Le monde doit être identique quel que soit la plateforme ou le serveur,
-//! donc on n'utilise pas de RNG dépendant de l'implémentation.
+//! Small deterministic, portable PRNG (SplitMix64).
+//! The world must be identical on every platform and server, so no
+//! implementation-dependent RNG is used.
 
 #[derive(Clone, Debug)]
 pub struct Rng(u64);
@@ -12,7 +12,7 @@ pub const fn mix64(mut z: u64) -> u64 {
     z ^ (z >> 31)
 }
 
-/// Combine plusieurs valeurs en une graine.
+/// Combines several values into one seed.
 pub fn hash_seed(parts: &[u64]) -> u64 {
     parts.iter().fold(0x5EED_u64, |acc, p| mix64(acc ^ mix64(*p)))
 }
@@ -27,7 +27,7 @@ impl Rng {
         mix64(self.0)
     }
 
-    /// Flottant uniforme dans [0, 1).
+    /// Uniform float in [0, 1).
     pub fn f32(&mut self) -> f32 {
         (self.next_u64() >> 40) as f32 / (1u64 << 24) as f32
     }
@@ -36,7 +36,7 @@ impl Rng {
         min + (max - min) * self.f32()
     }
 
-    /// Entier uniforme dans [min, max] (inclus).
+    /// Uniform integer in [min, max] (inclusive).
     pub fn range_u32(&mut self, min: u32, max: u32) -> u32 {
         min + (self.next_u64() % (max - min + 1) as u64) as u32
     }

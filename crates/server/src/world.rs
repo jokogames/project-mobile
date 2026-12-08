@@ -1,4 +1,4 @@
-//! État d'une instance de monde et règles de jeu côté serveur (sans I/O réseau).
+//! World instance state and server-side game rules (no network I/O).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -6,12 +6,12 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use neon_shared::ids::{PlayerId, PlayerSecret, SessionId, WorldId};
 use neon_shared::protocol::{Monument, PlayerSnapshot, WorldInfo};
-use neon_shared::rng::{hash_seed, Rng};
-use neon_shared::{spawn, Pos};
+use neon_shared::rng::{Rng, hash_seed};
+use neon_shared::{Pos, spawn};
 use serde::{Deserialize, Serialize};
 
 const SAVE_VERSION: u32 = 1;
-/// Vitesse max tolérée (unités/s) avant correction.
+/// Max tolerated speed (units/s) before correction.
 pub const MAX_SPEED: f32 = 40.0;
 pub const DEFAULT_WORLD_RADIUS: f32 = 50_000.0;
 
@@ -57,9 +57,9 @@ pub struct JoinResult {
     pub player: PlayerId,
     pub pos: Pos,
     pub first_visit: bool,
-    /// Monument créé lors de cette arrivée (à diffuser aux autres).
+    /// Monument created by this arrival, to broadcast to others.
     pub new_monument: Option<Monument>,
-    /// Ancienne session du même joueur à fermer (connexion en double).
+    /// Previous session of the same player to close (duplicate connection).
     pub replaced: Option<SessionId>,
 }
 
@@ -106,18 +106,18 @@ impl World {
         {
             match postcard::from_bytes::<WorldSave>(&bytes) {
                 Ok(save) if save.version == SAVE_VERSION => {
-                    log::info!("Monde chargé depuis {} ({} joueurs connus)", path.display(), save.players.len());
+                    log::info!("World loaded from {} ({} known players)", path.display(), save.players.len());
                     let mut w = Self::new(name);
                     w.info = save.info;
                     w.players = save.players.into_iter().map(|p| (p.id, p)).collect();
                     w.dirty = false;
                     return w;
                 }
-                _ => log::warn!("Sauvegarde illisible {}, nouveau monde", path.display()),
+                _ => log::warn!("Unreadable save {}, starting a new world", path.display()),
             }
         }
         let w = Self::new(name);
-        log::info!("Nouveau monde « {} » id={:016x} graine={:016x}", w.info.name, w.info.id.0, w.info.seed);
+        log::info!("New world \"{}\" id={:016x} seed={:016x}", w.info.name, w.info.id.0, w.info.seed);
         w
     }
 
@@ -154,27 +154,32 @@ impl World {
             self.sessions.remove(&old);
         }
 
-        let mut new_monument = None;
         let first_visit = !self.players.contains_key(&id);
-        if first_visit {
+        let new_spawn = first_visit.then(|| {
             let online: Vec<Pos> = self.sessions.values().map(|s| s.pos).collect();
             let monuments: Vec<Pos> = self.players.values().map(|p| p.spawn).collect();
-            let spawn = spawn::choose_spawn(&mut self.rng, &online, &monuments, self.info.radius);
+            spawn::choose_spawn(&mut self.rng, &online, &monuments, self.info.radius)
+        });
+        let world_seed = self.info.seed;
+        let mut new_monument = None;
+        let rec = self.players.entry(id).or_insert_with(|| {
+            let spawn = new_spawn.unwrap_or_default();
+            log::info!("New player {} ({}): monument at {:?}", name, id.short(), spawn);
             let rec = PlayerRecord {
                 id,
                 name: name.clone(),
                 spawn,
-                // On apparaît juste devant son monument.
+                // Arrive just in front of one's own monument.
                 last_pos: [spawn[0], spawn[1] + 13.0],
-                monument_seed: hash_seed(&[id.0, self.info.seed]),
+                monument_seed: hash_seed(&[id.0, world_seed]),
                 created_at: now_secs(),
             };
-            log::info!("Nouveau joueur {} ({}) : monument en {:?}", name, id.short(), spawn);
             new_monument = Some(rec.monument());
-            self.players.insert(id, rec);
+            rec
+        });
+        if first_visit {
             self.dirty = true;
         }
-        let rec = self.players.get_mut(&id).expect("joueur");
         if rec.name != name {
             rec.name = name.clone();
             self.dirty = true;
@@ -183,10 +188,7 @@ impl World {
 
         let session = self.next_session;
         self.next_session = self.next_session.wrapping_add(1).max(1);
-        self.sessions.insert(
-            session,
-            Session { id, name, pos, heading: 0.0, last_update: Instant::now() },
-        );
+        self.sessions.insert(session, Session { id, name, pos, heading: 0.0, last_update: Instant::now() });
         JoinResult { session, player: id, pos, first_visit, new_monument, replaced }
     }
 
@@ -203,10 +205,12 @@ impl World {
         self.sessions.contains_key(&session)
     }
 
-    /// Met à jour la position ; renvoie `false` si le mouvement a été refusé.
+    /// Updates the position; returns `false` if the move was rejected.
     pub fn update_state(&mut self, session: SessionId, pos: Pos, heading: f32) -> bool {
         let radius = self.info.radius;
-        let Some(s) = self.sessions.get_mut(&session) else { return false };
+        let Some(s) = self.sessions.get_mut(&session) else {
+            return false;
+        };
         if !pos[0].is_finite() || !pos[1].is_finite() {
             return false;
         }

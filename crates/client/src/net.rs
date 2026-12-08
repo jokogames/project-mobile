@@ -1,10 +1,10 @@
-//! Connexion au serveur d'instance de monde.
+//! Connection to a world instance server.
 //!
-//! Trois modes, un seul chemin réseau :
-//! - **Solo** : un serveur embarqué écoute sur 127.0.0.1 (invisible du réseau) ;
-//! - **Hôte LAN** : un serveur embarqué écoute sur le réseau local et répond à la
-//!   découverte ; les autres téléphones le rejoignent ;
-//! - **Distant** : connexion à un serveur dédié (`neon-server`).
+//! Three modes, one network path:
+//! - **Solo**: an embedded server listens on 127.0.0.1 (invisible to the network);
+//! - **LAN host**: an embedded server listens on the local network and answers
+//!   discovery; other phones join it;
+//! - **Remote**: connection to a dedicated server (`neon-server`).
 
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -13,13 +13,16 @@ use std::time::Duration;
 
 use bevy::prelude::*;
 use ewebsock::{WsEvent, WsMessage};
-use neon_server::{start_in_background, ServerConfig, ServerHandle};
-use neon_shared::ids::{PlayerId, SessionId};
-use neon_shared::protocol::{self, ClientMsg, Monument, PlayerSnapshot, ServerMsg, WorldInfo, DEFAULT_PORT, PROTOCOL_VERSION};
+use neon_server::{ServerConfig, ServerHandle, start_in_background};
 use neon_shared::Pos;
+use neon_shared::ids::{PlayerId, SessionId};
+use neon_shared::protocol::{
+    self, ClientMsg, DEFAULT_PORT, Monument, PROTOCOL_VERSION, PlayerSnapshot, ServerMsg, WorldInfo,
+};
+use neon_shared::sync::lock;
 
-use crate::storage::{data_dir, Profile};
 use crate::AppState;
+use crate::storage::{Profile, data_dir};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum NetMode {
@@ -39,7 +42,7 @@ impl NetMode {
     }
 }
 
-/// Connexion active.
+/// Active connection.
 #[derive(Resource)]
 pub struct Connection {
     sender: ewebsock::WsSender,
@@ -51,11 +54,14 @@ pub struct Connection {
 
 impl Connection {
     pub fn send(&mut self, msg: &ClientMsg) {
-        self.sender.send(WsMessage::Binary(protocol::encode(msg)));
+        match protocol::encode(msg) {
+            Ok(bytes) => self.sender.send(WsMessage::Binary(bytes)),
+            Err(e) => warn!("Cannot encode {msg:?}: {e}"),
+        }
     }
 }
 
-/// État du monde tel que connu du client.
+/// World state as known by the client.
 #[derive(Resource, Default)]
 pub struct GameWorld {
     pub joined: bool,
@@ -66,7 +72,7 @@ pub struct GameWorld {
     pub start_pos: Pos,
     pub monuments: HashMap<PlayerId, Monument>,
     pub players: HashMap<SessionId, PlayerSnapshot>,
-    /// Correction de position reçue du serveur.
+    /// Position correction received from the server.
     pub correction: Option<Pos>,
     pub ping_ms: Option<f32>,
 }
@@ -77,11 +83,11 @@ impl GameWorld {
     }
 }
 
-/// Message d'erreur / information affiché au menu.
+/// Error / information message shown on the menu.
 #[derive(Resource, Default)]
 pub struct MenuNotice(pub Option<String>);
 
-/// Résultats de la découverte LAN (mis à jour par un thread).
+/// LAN discovery results (updated by a background thread).
 #[derive(Resource, Default, Clone)]
 pub struct LanScan {
     pub results: Arc<Mutex<Vec<(SocketAddr, String, u32)>>>,
@@ -99,8 +105,7 @@ impl LanScan {
         std::thread::spawn(move || {
             while running.load(Ordering::SeqCst) {
                 let found = neon_server::discovery::probe(Duration::from_millis(900));
-                *results.lock().unwrap() =
-                    found.into_iter().map(|(a, i)| (a, i.name, i.players)).collect();
+                *lock(&results) = found.into_iter().map(|(a, i)| (a, i.name, i.players)).collect();
                 std::thread::sleep(Duration::from_millis(600));
             }
         });
@@ -123,7 +128,7 @@ impl Plugin for NetPlugin {
     }
 }
 
-/// Ouvre une connexion. `mode` détermine si un serveur embarqué est lancé.
+/// Opens a connection. `mode` decides whether an embedded server is started.
 pub fn connect(commands: &mut Commands, profile: &Profile, mode: NetMode, now: f64) -> Result<(), String> {
     let (url, server, mode) = match mode {
         NetMode::Solo => {
@@ -155,7 +160,7 @@ pub fn connect(commands: &mut Commands, profile: &Profile, mode: NetMode, now: f
             (url.clone(), None, NetMode::Remote { url })
         }
     };
-    info!("Connexion à {url} ({mode:?})");
+    info!("Connecting to {url} ({mode:?})");
     let (sender, receiver) = ewebsock::connect(url, ewebsock::Options::default()).map_err(|e| e.to_string())?;
     commands.insert_resource(Connection {
         sender,
@@ -168,7 +173,7 @@ pub fn connect(commands: &mut Commands, profile: &Profile, mode: NetMode, now: f
     Ok(())
 }
 
-/// Accepte « 192.168.1.20 », « 192.168.1.20:7878 » ou « ws://… ».
+/// Accepts "192.168.1.20", "192.168.1.20:7878" or "ws://…".
 pub fn normalize_url(input: &str) -> String {
     let s = input.trim();
     let s = s.strip_prefix("ws://").unwrap_or(s);
@@ -179,7 +184,7 @@ pub fn normalize_url(input: &str) -> String {
 }
 
 fn disconnect(mut commands: Commands, mut world: ResMut<GameWorld>) {
-    // Détruire la connexion arrête aussi le serveur embarqué (et le sauvegarde).
+    // Dropping the connection also stops (and saves) the embedded server.
     commands.remove_resource::<Connection>();
     *world = GameWorld::default();
 }
@@ -209,7 +214,7 @@ fn poll_network(
     let Some(mut conn) = conn else { return };
     let mut events = Vec::new();
     {
-        let rx = conn.receiver.lock().unwrap();
+        let rx = lock(&conn.receiver);
         while let Some(ev) = rx.try_recv() {
             events.push(ev);
         }
@@ -217,20 +222,19 @@ fn poll_network(
     for ev in events {
         match ev {
             WsEvent::Opened => {
-                let hello = ClientMsg::Hello {
-                    version: PROTOCOL_VERSION,
-                    secret: profile.secret,
-                    name: profile.name.clone(),
-                };
+                let hello =
+                    ClientMsg::Hello { version: PROTOCOL_VERSION, secret: profile.secret, name: profile.name.clone() };
                 conn.send(&hello);
             }
             WsEvent::Message(WsMessage::Binary(bytes)) => {
-                let Some(msg) = protocol::decode::<ServerMsg>(&bytes) else { continue };
+                let Some(msg) = protocol::decode::<ServerMsg>(&bytes) else {
+                    continue;
+                };
                 handle_msg(msg, &mut world, &mut notice, &mut next);
             }
             WsEvent::Message(_) => {}
             WsEvent::Error(e) => {
-                warn!("Erreur réseau : {e}");
+                warn!("Network error: {e}");
                 notice.0 = Some(format!("Connexion impossible : {e}"));
                 next.set(AppState::Menu);
             }
@@ -250,7 +254,7 @@ fn poll_network(
 fn handle_msg(msg: ServerMsg, world: &mut GameWorld, notice: &mut MenuNotice, next: &mut NextState<AppState>) {
     match msg {
         ServerMsg::Welcome { world: info, session, you, pos, first_visit } => {
-            info!("Bienvenue dans « {} » (session {session}, première visite : {first_visit})", info.name);
+            info!("Welcome to \"{}\" (session {session}, first visit: {first_visit})", info.name);
             world.joined = true;
             world.info = Some(info);
             world.session = session;

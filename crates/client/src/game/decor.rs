@@ -1,15 +1,15 @@
-//! Décor procédural (par chunks autour du joueur) et grille néon au sol.
+//! Procedural scenery (chunks around the player) and neon ground grid.
 
 use std::collections::HashMap;
 
 use bevy::prelude::*;
-use neon_shared::worldgen::{self, FeatureKind, CHUNK_SIZE};
+use neon_shared::worldgen::{self, CHUNK_SIZE, FeatureKind};
 
 use super::player::LocalPlayer;
 use super::{Bob, Spin};
+use crate::AppState;
 use crate::net::GameWorld;
 use crate::palette;
-use crate::AppState;
 
 const VIEW_CHUNKS: i32 = 3;
 const GRID_STEP: f32 = 8.0;
@@ -22,6 +22,7 @@ struct DecorState {
     materials: HashMap<u16, (Handle<StandardMaterial>, Handle<StandardMaterial>)>,
 }
 
+#[derive(Clone)]
 struct DecorMeshes {
     crystal: Handle<Mesh>,
     block: Handle<Mesh>,
@@ -52,11 +53,7 @@ fn setup_ground(
     commands.spawn((
         Ground,
         Mesh3d(meshes.add(Plane3d::default().mesh().size(600.0, 600.0))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: palette::GROUND,
-            unlit: true,
-            ..default()
-        })),
+        MeshMaterial3d(materials.add(StandardMaterial { base_color: palette::GROUND, unlit: true, ..default() })),
         Transform::from_xyz(0.0, -0.02, 0.0),
         DespawnOnExit(AppState::InGame),
     ));
@@ -104,7 +101,7 @@ fn stream_chunks(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut center: Local<Option<(i32, i32)>>,
 ) {
-    let (Ok(p), Some(info)) = (player.single(), world.info.as_ref()) else {
+    let (Ok(p), Some(info), Some(m)) = (player.single(), world.info.as_ref(), state.meshes.clone()) else {
         *center = None;
         return;
     };
@@ -114,7 +111,7 @@ fn stream_chunks(
     }
     *center = Some(c);
 
-    // Décharger les chunks lointains.
+    // Unload far chunks.
     state.loaded.retain(|(x, y), e| {
         let keep = (x - c.0).abs() <= VIEW_CHUNKS + 1 && (y - c.1).abs() <= VIEW_CHUNKS + 1;
         if !keep {
@@ -129,20 +126,14 @@ fn stream_chunks(
             if state.loaded.contains_key(&(cx, cy)) {
                 continue;
             }
-            let root = commands
-                .spawn((
-                    Transform::default(),
-                    Visibility::default(),
-                    DespawnOnExit(AppState::InGame),
-                ))
-                .id();
+            let root =
+                commands.spawn((Transform::default(), Visibility::default(), DespawnOnExit(AppState::InGame))).id();
             for f in worldgen::chunk_features(info.seed, cx, cy) {
-                // On laisse de la place autour des monuments.
+                // Keep the area around monuments clear.
                 if monuments.iter().any(|m| neon_shared::dist2(*m, f.pos) < 16.0 * 16.0) {
                     continue;
                 }
                 let (body, neon) = materials_for(&mut state, &mut materials, f.hue);
-                let m = state.meshes.as_ref().unwrap();
                 let base = Transform::from_xyz(f.pos[0], 0.0, f.pos[1])
                     .with_rotation(Quat::from_rotation_y(f.rotation))
                     .with_scale(Vec3::splat(f.size));
@@ -167,7 +158,11 @@ fn stream_chunks(
                         ))
                         .id(),
                     FeatureKind::Ring => commands
-                        .spawn((Mesh3d(m.ring.clone()), MeshMaterial3d(neon), base.with_translation(Vec3::new(f.pos[0], 0.05, f.pos[1]))))
+                        .spawn((
+                            Mesh3d(m.ring.clone()),
+                            MeshMaterial3d(neon),
+                            base.with_translation(Vec3::new(f.pos[0], 0.05, f.pos[1])),
+                        ))
                         .id(),
                     FeatureKind::Shards => {
                         let parent = commands.spawn((base, Visibility::default())).id();
@@ -197,7 +192,9 @@ fn stream_chunks(
 }
 
 fn draw_grid(mut gizmos: Gizmos, world: Res<GameWorld>, player: Query<&Transform, With<LocalPlayer>>) {
-    let (Ok(p), Some(info)) = (player.single(), world.info.as_ref()) else { return };
+    let (Ok(p), Some(info)) = (player.single(), world.info.as_ref()) else {
+        return;
+    };
     let c = p.translation;
     let hue = worldgen::region_hue(info.seed, [c.x, c.z]);
     let minor = {

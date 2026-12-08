@@ -1,15 +1,16 @@
-//! Menu principal : Solo, Héberger (LAN), Rejoindre (LAN / adresse).
+//! Main menu: Solo, Host (LAN), Join (LAN / address).
 
 use bevy::prelude::*;
 use neon_shared::protocol::Monument;
 
+use crate::AppState;
 use crate::game::monument::spawn_monument;
-use crate::net::{connect, LanScan, MenuNotice, NetMode};
+use crate::net::{LanScan, MenuNotice, NetMode, connect};
 use crate::palette::{self, ACCENT, ACCENT2};
 use crate::settings::Graphics;
 use crate::storage::Profile;
-use crate::ui_kit::{button, key, small_button, text, UiAction, UiActionFired};
-use crate::AppState;
+use crate::ui_kit::{UiAction, UiActionFired, button, key, small_button, text};
+use neon_shared::sync::lock;
 
 #[derive(Resource, Default, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MenuScreen {
@@ -18,7 +19,7 @@ pub enum MenuScreen {
     Join,
 }
 
-/// Adresse saisie au clavier virtuel.
+/// Address typed on the virtual keypad.
 #[derive(Resource, Default)]
 pub struct AddressInput(pub String);
 
@@ -31,7 +32,7 @@ struct AddressText;
 #[derive(Component)]
 struct LanList;
 
-/// Serveur public optionnel, fixé à la compilation (variable `NEON_DEFAULT_SERVER`).
+/// Optional public server, set at build time (`NEON_DEFAULT_SERVER`).
 const DEFAULT_SERVER: Option<&str> = option_env!("NEON_DEFAULT_SERVER");
 
 pub struct MenuPlugin;
@@ -60,7 +61,7 @@ fn enter_menu(mut screen: ResMut<MenuScreen>, mut addr: ResMut<AddressInput>, pr
     }
 }
 
-/// Le monument du joueur, en fond du menu : sa forme est unique et le suit d'un monde à l'autre.
+/// The player's monument as menu backdrop: its shape is unique and follows them across worlds.
 fn spawn_backdrop(
     mut commands: Commands,
     profile: Res<Profile>,
@@ -73,11 +74,7 @@ fn spawn_backdrop(
     commands.entity(e).insert(DespawnOnExit(AppState::Menu));
     commands.spawn((
         Mesh3d(meshes.add(Plane3d::default().mesh().size(400.0, 400.0))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: palette::GROUND,
-            unlit: true,
-            ..default()
-        })),
+        MeshMaterial3d(materials.add(StandardMaterial { base_color: palette::GROUND, unlit: true, ..default() })),
         Transform::from_xyz(0.0, -0.01, 0.0),
         DespawnOnExit(AppState::Menu),
     ));
@@ -112,7 +109,11 @@ fn handle_actions(
 ) {
     for UiActionFired(action) in actions.read() {
         let now = time.elapsed_secs_f64();
-        let go = |mode: NetMode, commands: &mut Commands, notice: &mut MenuNotice, profile: &Profile, next: &mut NextState<AppState>| {
+        let go = |mode: NetMode,
+                  commands: &mut Commands,
+                  notice: &mut MenuNotice,
+                  profile: &Profile,
+                  next: &mut NextState<AppState>| {
             match connect(commands, profile, mode, now) {
                 Ok(()) => {
                     notice.0 = None;
@@ -149,7 +150,9 @@ fn handle_actions(
                 profile.save();
                 go(NetMode::Remote { url: a }, &mut commands, &mut notice, &profile, &mut next);
             }
-            UiAction::ConnectTo(a) => go(NetMode::Remote { url: a.clone() }, &mut commands, &mut notice, &profile, &mut next),
+            UiAction::ConnectTo(a) => {
+                go(NetMode::Remote { url: a.clone() }, &mut commands, &mut notice, &profile, &mut next)
+            }
             UiAction::ToggleBackend => {
                 graphics.gl = !graphics.gl;
                 graphics.save();
@@ -190,7 +193,7 @@ fn rebuild_menu(
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
-                // Portrait : menu dans la moitié basse, monument au-dessus.
+                // Portrait: menu in the lower half, monument above.
                 justify_content: JustifyContent::FlexEnd,
                 align_items: AlignItems::Center,
                 padding: UiRect::new(Val::Px(16.0), Val::Px(16.0), Val::Px(16.0), Val::Px(56.0)),
@@ -203,7 +206,11 @@ fn rebuild_menu(
         commands.spawn(text("NEON·FORGE", 34.0, palette::pastel(ACCENT))).id(),
         commands
             .spawn(text(
-                format!("auto-usinage en réseau · v{} ({})", env!("CARGO_PKG_VERSION"), option_env!("NEON_BUILD").map(|b| format!("build {b}")).unwrap_or("dev".into())),
+                format!(
+                    "auto-usinage en réseau · v{} ({})",
+                    env!("CARGO_PKG_VERSION"),
+                    option_env!("NEON_BUILD").map(|b| format!("build {b}")).unwrap_or("dev".into())
+                ),
                 14.0,
                 palette::TEXT_DIM,
             ))
@@ -216,7 +223,7 @@ fn rebuild_menu(
             .id(),
     ];
     if let Some(n) = &notice.0 {
-        // Panneau de message en haut à droite, hors du flux des boutons.
+        // Message panel at the top, outside the button flow.
         let panel = commands
             .spawn((
                 Node {
@@ -237,7 +244,7 @@ fn rebuild_menu(
         commands.entity(root).add_child(panel);
     }
     if *screen == MenuScreen::Join {
-        // Écran du clavier : on garde la place pour les touches.
+        // Keypad screen: keep room for the keys.
         for e in &header[1..] {
             commands.entity(*e).despawn();
         }
@@ -255,7 +262,7 @@ fn rebuild_menu(
                 commands.spawn(button("Rejoindre", ACCENT, w, UiAction::OpenJoin)).id(),
             ];
             commands.entity(root).add_children(&b);
-            // Réglages : petits boutons en bas à droite.
+            // Settings: small buttons at the bottom right.
             let settings = commands
                 .spawn(Node {
                     position_type: PositionType::Absolute,
@@ -288,14 +295,11 @@ fn rebuild_menu(
                 })
                 .id();
 
-            // Colonne gauche : parties trouvées sur le réseau local.
-            let left = commands
-                .spawn(Node { flex_direction: FlexDirection::Column, width: Val::Px(250.0), ..default() })
-                .id();
+            // Left column: games found on the local network.
+            let left =
+                commands.spawn(Node { flex_direction: FlexDirection::Column, width: Val::Px(250.0), ..default() }).id();
             let title = commands.spawn(text("Réseau local", 16.0, palette::TEXT_DIM)).id();
-            let list = commands
-                .spawn((LanList, Node { flex_direction: FlexDirection::Column, ..default() }))
-                .id();
+            let list = commands.spawn((LanList, Node { flex_direction: FlexDirection::Column, ..default() })).id();
             let mut left_children = vec![title, list];
             if let Some(url) = DEFAULT_SERVER {
                 left_children.push(
@@ -307,7 +311,7 @@ fn rebuild_menu(
             left_children.push(commands.spawn(button("Retour", 230.0, Val::Px(240.0), UiAction::Back)).id());
             commands.entity(left).add_children(&left_children);
 
-            // Colonne droite : adresse + clavier.
+            // Right column: address + keypad.
             let right = commands.spawn(Node { flex_direction: FlexDirection::Column, ..default() }).id();
             let addr_box = commands
                 .spawn((
@@ -329,12 +333,11 @@ fn rebuild_menu(
                 })
                 .id();
             let mut kids = vec![addr_box];
-            let rows = [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], [".", "0", ":"]];
+            let rows = [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['.', '0', ':']];
             for r in rows {
                 let row_e = commands.spawn(Node { flex_direction: FlexDirection::Row, ..default() }).id();
-                for k in r {
-                    let c = k.chars().next().unwrap();
-                    let ke = commands.spawn(key(k, ACCENT2, UiAction::Key(c))).id();
+                for c in r {
+                    let ke = commands.spawn(key(c.to_string(), ACCENT2, UiAction::Key(c))).id();
                     commands.entity(row_e).add_child(ke);
                 }
                 kids.push(row_e);
@@ -377,7 +380,7 @@ fn refresh_lan_list(
         return;
     }
     *timer = 0.5;
-    let current = scan.results.lock().unwrap().clone();
+    let current = lock(&scan.results).clone();
     if *last == current && children.is_some() {
         return;
     }
@@ -389,14 +392,12 @@ fn refresh_lan_list(
     }
     for (addr, name, players) in current {
         let label = format!("{name} ({players})");
-        let b = commands
-            .spawn(button(label, ACCENT2, Val::Px(240.0), UiAction::ConnectTo(addr.to_string())))
-            .id();
+        let b = commands.spawn(button(label, ACCENT2, Val::Px(240.0), UiAction::ConnectTo(addr.to_string()))).id();
         commands.entity(list).add_child(b);
     }
 }
 
-/// Outil de dev : `NEON_AUTOSTART=solo|host` lance directement une partie.
+/// Dev tool: `NEON_AUTOSTART=solo|host` starts a game right away.
 fn dev_autostart(mut out: MessageWriter<UiActionFired>, mut done: Local<bool>) {
     if *done {
         return;

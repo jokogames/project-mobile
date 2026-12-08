@@ -1,14 +1,14 @@
-//! Journal sur disque : les derniers messages restent lisibles après un
-//! plantage natif (pilote graphique) qui ne laisse aucun message de panique.
+//! On-disk log: the last messages stay readable after a native crash (graphics
+//! driver) that leaves no panic message.
 
 use std::fs::File;
 use std::io::Write;
 use std::sync::Mutex;
 
+use bevy::log::BoxedLayer;
 use bevy::log::tracing::field::{Field, Visit};
 use bevy::log::tracing::{Event, Level, Subscriber};
 use bevy::log::tracing_subscriber::layer::{Context, Layer};
-use bevy::log::BoxedLayer;
 use bevy::prelude::*;
 
 use crate::storage::data_dir;
@@ -51,7 +51,7 @@ impl<S: Subscriber> Layer<S> for FileLayer {
     }
 }
 
-/// Pour `LogPlugin::custom_layer`. Le journal précédent devient `log-prev.txt`.
+/// For `LogPlugin::custom_layer`.
 pub fn layer(_app: &mut App) -> Option<BoxedLayer> {
     let dir = data_dir();
     let _ = std::fs::create_dir_all(&dir);
@@ -59,15 +59,17 @@ pub fn layer(_app: &mut App) -> Option<BoxedLayer> {
     Some(Box::new(FileLayer { file: Mutex::new((file, 0)) }))
 }
 
-/// À appeler avant `layer` : conserve le journal de la session précédente.
+/// Call before `layer`: keeps the previous session's log as `log-prev.txt`.
 pub fn rotate() {
     let dir = data_dir();
     let _ = std::fs::rename(dir.join("log.txt"), dir.join("log-prev.txt"));
 }
 
-/// Dernières lignes notables du journal précédent (avertissements, erreurs, fin).
+/// Last notable lines of the previous log (warnings, errors, last line).
 pub fn previous_tail(n: usize) -> Vec<String> {
-    let Ok(text) = std::fs::read_to_string(data_dir().join("log-prev.txt")) else { return vec![] };
+    let Ok(text) = std::fs::read_to_string(data_dir().join("log-prev.txt")) else {
+        return vec![];
+    };
     let lines: Vec<&str> = text.lines().collect();
     let mut out: Vec<String> = lines
         .iter()

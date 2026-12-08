@@ -1,6 +1,6 @@
-//! Réglages graphiques (persistés). Pour l'instant le rendu est volontairement
-//! minimal (couleurs plates, sans éclairage ni post-traitement) : on vise la
-//! stabilité sur les téléphones d'entrée de gamme avant l'esthétique.
+//! Persisted graphics settings. Rendering is deliberately minimal for now (flat
+//! colors, no lighting or post-processing): stability on entry-level phones comes
+//! before looks.
 
 use bevy::core_pipeline::tonemapping::{DebandDither, Tonemapping};
 use bevy::prelude::*;
@@ -11,7 +11,7 @@ use crate::storage::data_dir;
 
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Graphics {
-    /// Moteur OpenGL ES au lieu de Vulkan (Android ; pris en compte au redémarrage).
+    /// OpenGL ES instead of Vulkan (Android; applied on restart).
     pub gl: bool,
 }
 
@@ -42,7 +42,7 @@ impl Plugin for SettingsPlugin {
     }
 }
 
-/// Caméra la plus simple possible : pas de HDR, pas de MSAA, pas de tonemapping.
+/// Simplest possible camera: no HDR, no MSAA, no tonemapping.
 fn setup_camera(mut commands: Commands, cams: Query<Entity, Added<MainCamera>>) {
     for cam in &cams {
         commands.entity(cam).insert((Msaa::Off, Tonemapping::None, DebandDither::Disabled));

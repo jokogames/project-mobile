@@ -1,17 +1,17 @@
-//! Interface en jeu : infos, joystick tactile, flèche vers son origine, noms.
+//! In-game UI: info, touch joystick, arrow to one's origin, nameplates.
 
 use bevy::prelude::*;
 
 use super::camera::MainCamera;
 use super::monument::MonumentRoot;
 use super::player::{LocalPlayer, MoveInput, Nameplate};
+use crate::AppState;
 use crate::net::{Connection, GameWorld};
 use crate::palette::{self, ACCENT, ACCENT2};
-use crate::ui_kit::{button, text, UiAction, UiActionFired};
-use crate::AppState;
+use crate::ui_kit::{UiAction, UiActionFired, button, text};
 
 const JOY_RADIUS: f32 = 60.0;
-/// Hauteur (px logiques, avant UiScale) de la bande du haut réservée aux boutons.
+/// Height (logical px, before UiScale) of the top band reserved for buttons.
 const TOP_BAND: f32 = 64.0;
 
 #[derive(Component)]
@@ -29,7 +29,7 @@ struct JoyKnob;
 #[derive(Component)]
 struct Banner(f32);
 
-/// Étiquette d'écran qui suit une entité 3D.
+/// Screen label following a 3D entity.
 #[derive(Component)]
 struct Label3d {
     target: Entity,
@@ -49,20 +49,12 @@ pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Joystick>()
-            .add_systems(OnEnter(AppState::InGame), spawn_hud)
-            .add_systems(
-                Update,
-                (
-                    joystick,
-                    leave_action,
-                    update_info,
-                    attach_labels,
-                    (place_labels, home_arrow, banner),
-                )
-                    .chain()
-                    .run_if(in_state(AppState::InGame)),
-            );
+        app.init_resource::<Joystick>().add_systems(OnEnter(AppState::InGame), spawn_hud).add_systems(
+            Update,
+            (joystick, leave_action, update_info, attach_labels, (place_labels, home_arrow, banner))
+                .chain()
+                .run_if(in_state(AppState::InGame)),
+        );
     }
 }
 
@@ -71,7 +63,7 @@ fn spawn_hud(mut commands: Commands, world: Res<GameWorld>, mut joy: ResMut<Joys
     input.0 = Vec2::ZERO;
     let scoped = DespawnOnExit(AppState::InGame);
 
-    // Barre du haut : infos à gauche, bouton à droite.
+    // Top bar: info on the left, button on the right.
     commands.spawn((
         scoped.clone(),
         Node {
@@ -90,7 +82,7 @@ fn spawn_hud(mut commands: Commands, world: Res<GameWorld>, mut joy: ResMut<Joys
         ],
     ));
 
-    // Flèche vers l'origine.
+    // Arrow to the origin.
     commands.spawn((
         scoped.clone(),
         HomeArrow,
@@ -99,7 +91,7 @@ fn spawn_hud(mut commands: Commands, world: Res<GameWorld>, mut joy: ResMut<Joys
         children![text("", 14.0, palette::pastel(ACCENT2))],
     ));
 
-    // Joystick flottant.
+    // Floating joystick.
     let d = JOY_RADIUS * 2.0;
     commands.spawn((
         scoped.clone(),
@@ -130,7 +122,7 @@ fn spawn_hud(mut commands: Commands, world: Res<GameWorld>, mut joy: ResMut<Joys
         BackgroundColor(palette::pastel(ACCENT2).with_alpha(0.55)),
     ));
 
-    // Message de bienvenue.
+    // Welcome message.
     let msg = if world.first_visit {
         "Tu viens d'arriver. Ce monument marque ton point d'origine :\nil est unique et t'appartient."
     } else {
@@ -174,7 +166,7 @@ fn joystick(
     let top_band = TOP_BAND * s;
     let cursor = windows.single().ok().and_then(|w| w.cursor_position());
 
-    // Démarrage d'un nouveau geste.
+    // Start of a new gesture.
     if joy.id.is_none() {
         if let Some(t) = touches.iter_just_pressed().find(|t| t.position().y > top_band) {
             joy.id = Some(t.id());
@@ -190,7 +182,7 @@ fn joystick(
         }
     }
 
-    // Suivi / fin du geste.
+    // Gesture tracking / end.
     let mut released = false;
     if let Some(id) = joy.id {
         if id == MOUSE_ID {
@@ -215,7 +207,7 @@ fn joystick(
     let active = joy.id.is_some();
     let r = JOY_RADIUS * s;
     let mut delta = joy.current - joy.origin;
-    // L'origine suit le doigt s'il s'éloigne trop (joystick « glissant »).
+    // The origin follows the finger when it drifts too far (sliding joystick).
     if delta.length() > r * 1.6 {
         let excess = delta - delta.normalize() * r * 1.6;
         joy.origin += excess;
@@ -224,7 +216,7 @@ fn joystick(
     if active {
         let v = delta / r;
         let v = if v.length() > 1.0 { v.normalize() } else { v };
-        // Petite zone morte ; écran : y vers le bas.
+        // Small dead zone; screen y points down.
         input.0 = if v.length() < 0.12 { Vec2::ZERO } else { Vec2::new(v.x, -v.y) };
     }
 
@@ -254,7 +246,9 @@ fn update_info(
         return;
     }
     *acc = 0.25;
-    let (Ok(mut t), Some(info)) = (q.single_mut(), world.info.as_ref()) else { return };
+    let (Ok(mut t), Some(info)) = (q.single_mut(), world.info.as_ref()) else {
+        return;
+    };
     let mode = conn.map(|c| c.mode.label()).unwrap_or_default();
     let pos = player.single().map(|p| p.translation).unwrap_or_default();
     let online = world.players.len().max(1);
@@ -269,7 +263,7 @@ fn update_info(
     );
 }
 
-/// Ajoute une étiquette d'écran aux entités nommées (joueurs, monuments).
+/// Adds a screen label to named entities (players, monuments).
 fn attach_labels(
     mut commands: Commands,
     new_players: Query<(Entity, &Nameplate), Added<Nameplate>>,
@@ -303,7 +297,9 @@ fn place_labels(
     mut labels: Query<(Entity, &Label3d, &mut Node, &mut Visibility, &ComputedNode)>,
     ui_scale: Res<UiScale>,
 ) {
-    let Ok((camera, cam_t)) = cam.single() else { return };
+    let Ok((camera, cam_t)) = cam.single() else {
+        return;
+    };
     let s = ui_scale.0.max(0.01);
     for (e, l, mut node, mut vis, computed) in &mut labels {
         let Ok(t) = targets.get(l.target) else {
@@ -323,7 +319,7 @@ fn place_labels(
     }
 }
 
-/// Quand son monument est hors de l'écran, une flèche au bord indique la direction.
+/// When one's monument is off-screen, an edge arrow points to it.
 fn home_arrow(
     world: Res<GameWorld>,
     cam: Query<(&Camera, &GlobalTransform), With<MainCamera>>,
@@ -352,7 +348,7 @@ fn home_arrow(
         *vis = Visibility::Hidden;
         return;
     }
-    // Direction au sol, projetée à l'écran (haut = -Z).
+    // Ground direction projected to the screen (up = -Z).
     let d = Vec2::new(home.x - p.translation.x, home.z - p.translation.z);
     let dist = d.length();
     let dir = d.normalize_or_zero();

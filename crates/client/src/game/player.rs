@@ -1,4 +1,4 @@
-//! Joueur local (déplacement au joystick / clavier) et joueurs distants.
+//! Local player (joystick / keyboard movement) and remote players.
 
 use std::collections::HashMap;
 
@@ -7,10 +7,10 @@ use neon_shared::ids::{PlayerId, SessionId};
 use neon_shared::protocol::{ClientMsg, TICK_HZ};
 
 use super::monument::octahedron;
-use super::{from_pos, to_pos, Bob, Spin};
+use super::{Bob, Spin, from_pos, to_pos};
+use crate::AppState;
 use crate::net::{Connection, GameWorld};
 use crate::palette;
-use crate::AppState;
 
 pub const SPEED: f32 = 16.0;
 const HOVER: f32 = 1.4;
@@ -28,15 +28,15 @@ pub struct RemotePlayer {
     pub heading: f32,
 }
 
-/// Corps (visuel) d'un avatar, orienté selon la direction.
+/// Avatar body (visual), rotated to face the heading.
 #[derive(Component)]
 pub struct AvatarBody;
 
-/// Nom affiché au-dessus d'une entité.
+/// Name shown above an entity.
 #[derive(Component)]
 pub struct Nameplate(pub String);
 
-/// Direction de déplacement demandée (joystick ou clavier), longueur ≤ 1.
+/// Requested move direction (joystick or keyboard), length ≤ 1.
 #[derive(Resource, Default)]
 pub struct MoveInput(pub Vec2);
 
@@ -81,11 +81,12 @@ pub fn spawn_avatar(
                     Bob { base: HOVER, amplitude: 0.18, speed: 2.4, phase: 0.0 },
                     Spin { axis: Vec3::Y, speed: 1.5 },
                 ));
-                // Pointe directionnelle (vers l'avant = -Z local).
+                // Direction tip (forward = local -Z).
                 b.spawn((
                     Mesh3d(meshes.add(Cone { radius: 0.3, height: 0.9 }.mesh().resolution(3))),
                     MeshMaterial3d(shell),
-                    Transform::from_xyz(0.0, 0.35, -1.5).with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
+                    Transform::from_xyz(0.0, 0.35, -1.5)
+                        .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
                 ));
             });
             p.spawn((
@@ -116,9 +117,14 @@ fn spawn_local_player(
     ));
 }
 
-fn keyboard_input(keys: Res<ButtonInput<KeyCode>>, mut input: ResMut<MoveInput>, mut had: Local<bool>, time: Res<Time>) {
+fn keyboard_input(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut input: ResMut<MoveInput>,
+    mut had: Local<bool>,
+    time: Res<Time>,
+) {
     let mut v = Vec2::ZERO;
-    // Outil de dev : `NEON_AUTOMOVE=x,y` déplace le joueur automatiquement après 3 s.
+    // Dev tool: `NEON_AUTOMOVE=x,y` moves the player automatically after 3 s.
     if let Ok(dir) = std::env::var("NEON_AUTOMOVE")
         && let Some((x, y)) = dir.split_once(',')
         && time.elapsed_secs() > 3.0
@@ -137,7 +143,7 @@ fn keyboard_input(keys: Res<ButtonInput<KeyCode>>, mut input: ResMut<MoveInput>,
     if keys.any_pressed([KeyCode::KeyD, KeyCode::ArrowRight]) {
         v.x += 1.0;
     }
-    // Le clavier n'écrase le joystick que s'il est utilisé.
+    // The keyboard only overrides the joystick while in use.
     if v != Vec2::ZERO {
         input.0 = v.normalize();
         *had = true;
@@ -154,13 +160,15 @@ fn move_local_player(
     mut q: Query<(&mut Transform, &mut LocalPlayer, &Children)>,
     mut bodies: Query<&mut Transform, (With<AvatarBody>, Without<LocalPlayer>)>,
 ) {
-    let Ok((mut t, mut p, children)) = q.single_mut() else { return };
+    let Ok((mut t, mut p, children)) = q.single_mut() else {
+        return;
+    };
     if let Some(c) = world.correction.take() {
         t.translation = from_pos(c, 0.0);
         p.velocity = Vec3::ZERO;
     }
     let dt = time.delta_secs();
-    // Écran : haut = -Z (vers le fond), droite = +X.
+    // Screen: up = -Z (away), right = +X.
     let wanted = Vec3::new(input.0.x, 0.0, -input.0.y) * SPEED;
     let k = 1.0 - (-9.0 * dt).exp();
     p.velocity = p.velocity.lerp(wanted, k);
@@ -191,7 +199,9 @@ fn send_state(
     mut acc: Local<f32>,
     mut last: Local<Option<(Vec3, f32)>>,
 ) {
-    let (Some(mut conn), Ok((t, p))) = (conn, q.single()) else { return };
+    let (Some(mut conn), Ok((t, p))) = (conn, q.single()) else {
+        return;
+    };
     *acc += time.delta_secs();
     if *acc < 1.0 / TICK_HZ as f32 {
         return;

@@ -1,17 +1,18 @@
-//! Code partagé entre le serveur et le client : protocole réseau, identités,
-//! génération déterministe du monde et règles de placement des spawns.
+//! Code shared by server and client: network protocol, identities, deterministic
+//! world generation and spawn placement rules.
 //!
-//! Tout ce qui doit donner le même résultat des deux côtés (ou sur deux serveurs
-//! différents, en vue de la fédération de mondes) vit ici.
+//! Anything that must produce the same result on both sides (or on two different
+//! servers, with world federation in mind) lives here.
 
 pub mod ids;
 pub mod protocol;
 pub mod rng;
 pub mod spawn;
+pub mod sync;
 pub mod worldgen;
 
-/// Position 2D sur le plan du monde (x, z côté rendu). Volontairement un simple
-/// tableau pour ne pas lier le protocole à une version de `glam`.
+/// 2D position on the world plane (x, z when rendered). A plain array on purpose,
+/// so the protocol is not tied to a `glam` version.
 pub type Pos = [f32; 2];
 
 pub fn dist2(a: Pos, b: Pos) -> f32 {

@@ -1,4 +1,4 @@
-//! Caméra 2.5D : perspective plongeante, bloom (néon) et brouillard.
+//! 2.5D camera: high-angle perspective following the player.
 
 use bevy::prelude::*;
 
@@ -8,7 +8,7 @@ use crate::AppState;
 #[derive(Component)]
 pub struct MainCamera;
 
-/// Décalage de la caméra par rapport au point suivi.
+/// Camera offset from the followed point.
 pub const CAMERA_OFFSET: Vec3 = Vec3::new(0.0, 44.0, 30.0);
 
 pub struct CameraPlugin;
@@ -17,7 +17,10 @@ impl Plugin for CameraPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Update, adapt_fov)
             .add_systems(Update, orbit_menu.run_if(not(in_state(AppState::InGame))))
-            .add_systems(PostUpdate, follow_player.before(TransformSystems::Propagate).run_if(in_state(AppState::InGame)));
+            .add_systems(
+                PostUpdate,
+                follow_player.before(TransformSystems::Propagate).run_if(in_state(AppState::InGame)),
+            );
     }
 }
 
@@ -38,8 +41,8 @@ fn orbit_menu(time: Res<Time>, windows: Query<&Window>, mut cam: Query<&mut Tran
     let eye = Vec3::new(a.cos() * r, 16.0, a.sin() * r);
     let look = Vec3::new(0.0, 6.0, 0.0);
     let base = Transform::from_translation(eye).looking_at(look, Vec3::Y);
-    // Le monument est décalé pour laisser la place au menu : vers le haut en
-    // portrait, vers la droite en paysage.
+    // Shift the monument to leave room for the menu: upwards in portrait,
+    // to the right in landscape.
     let offset = if portrait { base.up() * 11.0 } else { base.right() * 9.0 };
     *t = Transform::from_translation(eye - offset).looking_at(look - offset, Vec3::Y);
 }
@@ -61,8 +64,8 @@ fn follow_player(
     *c = Transform::from_translation(pos).looking_at(pos - CAMERA_OFFSET, Vec3::Y);
 }
 
-/// En portrait l'angle de vue vertical est élargi pour garder assez de champ
-/// horizontal autour du joueur.
+/// In portrait the vertical FOV is widened to keep enough horizontal view
+/// around the player.
 fn adapt_fov(windows: Query<&Window>, mut cams: Query<&mut Projection, With<MainCamera>>) {
     let Ok(w) = windows.single() else { return };
     let aspect = w.width() / w.height().max(1.0);

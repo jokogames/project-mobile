@@ -1,4 +1,4 @@
-//! Le jeu : monde ouvert vu de dessus (2.5D), géométrique et néon.
+//! The game: top-down (2.5D) open world, geometric and neon.
 
 use bevy::prelude::*;
 
@@ -8,14 +8,14 @@ pub mod hud;
 pub mod monument;
 pub mod player;
 
-/// Rotation continue (animation).
+/// Continuous rotation (animation).
 #[derive(Component)]
 pub struct Spin {
     pub axis: Vec3,
     pub speed: f32,
 }
 
-/// Flottement vertical (animation).
+/// Vertical bobbing (animation).
 #[derive(Component)]
 pub struct Bob {
     pub base: f32,
@@ -24,7 +24,7 @@ pub struct Bob {
     pub phase: f32,
 }
 
-/// Pulsation d'échelle (animation).
+/// Scale pulse (animation).
 #[derive(Component)]
 pub struct Pulse {
     pub base: Vec3,
@@ -69,13 +69,12 @@ fn animate(
     }
 }
 
-/// Entité 3D → position 2D du protocole.
+/// 3D point → protocol 2D position.
 pub fn to_pos(v: Vec3) -> neon_shared::Pos {
     [v.x, v.z]
 }
 
-/// Position 2D du protocole → point 3D au sol.
+/// Protocol 2D position → 3D point on the ground.
 pub fn from_pos(p: neon_shared::Pos, y: f32) -> Vec3 {
     Vec3::new(p[0], y, p[1])
 }
-
