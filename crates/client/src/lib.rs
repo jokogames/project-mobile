@@ -56,16 +56,10 @@ pub fn run() {
             crashed_backend,
             crash.message.as_deref().unwrap_or("(aucune panique Rust : plantage natif ou arrêt par le système)").trim()
         );
-        if cfg!(target_os = "android") {
-            // The game may crash again before any button can be tapped, so the
-            // report is gathered and shared before starting.
-            report::build_sync(header);
-            if let Err(e) = report::share() {
-                warn!("Cannot share the report: {e}");
-            }
-        } else {
-            report::build(header);
-        }
+        // Never block here: until Bevy's event loop runs, Android's UI thread
+        // waits on this thread for every lifecycle callback, so a slow logcat
+        // read caused an ANR kill, hence another crash on the next launch.
+        report::build(header);
     }
     let crash_notice = crash.previous_crashed.then(|| {
         let mut s = match &crash.message {
@@ -84,6 +78,7 @@ pub fn run() {
     let mut app = App::new();
     app.add_plugins(
         DefaultPlugins
+            .set(TaskPoolPlugin { task_pool_options: task_pool_options() })
             .set(WindowPlugin {
                 primary_window: Some(Window {
                     title: "NEON·FORGE".into(),
@@ -124,6 +119,20 @@ pub fn run() {
         .add_systems(Startup, game::camera::spawn_camera)
         .add_systems(Update, adapt_ui_scale)
         .run();
+}
+
+/// Bevy sizes its compute pool to every core: on an entry-level 8-core phone
+/// that means many threads, each with its own stack and allocator cache, for a
+/// game that does not need them.
+fn task_pool_options() -> TaskPoolOptions {
+    let mut options = TaskPoolOptions::default();
+    if cfg!(target_os = "android") {
+        options.max_total_threads = 4;
+        options.compute.max_threads = 2;
+        options.io.max_threads = 1;
+        options.async_compute.max_threads = 1;
+    }
+    options
 }
 
 /// Desktop window size; `NEON_WINDOW=800x360` simulates a phone.

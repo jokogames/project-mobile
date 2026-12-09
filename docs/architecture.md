@@ -58,3 +58,15 @@ Idées pour la suite :
    leurs liens.
 4. *Échanges inter-mondes* : convoyeurs/logistique traversant les portails
    (le cœur de l'auto-usinage en réseau).
+
+## Contraintes Android (NativeActivity)
+
+- Tant que la boucle d'événements de Bevy ne tourne pas, le thread UI Java attend
+  le thread natif à chaque rappel de cycle de vie (`onStart`, `onResume`, fenêtre).
+  Rien de lent ne doit donc s'exécuter avant `App::run` : au-delà de ~5 s, Android
+  tue l'app (ANR). Le rapport de plantage (lecture de logcat) est construit dans un
+  thread et partagé uniquement depuis le bouton du menu.
+- Téléphones d'entrée de gamme : pools de threads Bevy plafonnés (4 au total) et
+  serveur embarqué sur un runtime tokio mono-thread.
+- Le rapport filtre logcat sur les lignes ANR et `lmkd`/`lowmemorykiller` pour
+  distinguer un arrêt système (ANR, mémoire) d'un plantage du pilote graphique.

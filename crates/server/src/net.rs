@@ -97,11 +97,9 @@ pub fn start_in_background(config: ServerConfig) -> std::io::Result<ServerHandle
     let std_listener = std::net::TcpListener::bind(config.bind)?;
     std_listener.set_nonblocking(true)?;
     let addr = std_listener.local_addr()?;
-    let rt = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(2)
-        .enable_all()
-        .thread_name("neon-server")
-        .build()?;
+    // One thread is plenty for a handful of local players and spares the
+    // memory of a worker pool on low-end phones.
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     let (tx, rx) = watch::channel(false);
     let thread = std::thread::Builder::new().name("neon-server-main".into()).spawn(move || {
         rt.block_on(async move {

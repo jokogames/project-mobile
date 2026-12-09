@@ -30,6 +30,9 @@ const KEYWORDS: &[&str] = &[
     "AndroidRuntime",
     "ActivityManager",
     "lowmemory",
+    "lmkd",
+    "ANR",
+    "not responding",
     "NativeActivity",
     "bevy",
     "EGL",
@@ -45,8 +48,8 @@ pub fn build(header: String) {
     std::thread::spawn(move || build_sync(header));
 }
 
-/// Blocking version (up to ~8 s for logcat).
-pub fn build_sync(header: String) {
+/// Blocking version (up to ~8 s for logcat): never call it on the main thread.
+fn build_sync(header: String) {
     let mut text = header;
     text.push_str("\n=== stderr ===\n");
     if let Ok(err) = std::fs::read_to_string(data_dir().join("stderr-prev.txt")) {
