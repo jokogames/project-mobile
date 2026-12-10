@@ -6,11 +6,13 @@
 // Bevy system queries are inherently long types.
 #![allow(clippy::type_complexity)]
 
+use crate::lang::t;
 use bevy::prelude::*;
 use bevy::window::WindowResized;
 
 pub mod crash;
 pub mod game;
+pub mod lang;
 pub mod logfile;
 pub mod menu;
 pub mod net;
@@ -63,13 +65,18 @@ pub fn run() {
     }
     let crash_notice = crash.previous_crashed.then(|| {
         let mut s = match &crash.message {
-            Some(m) => format!("L'app s'est fermée sur une erreur :\n{}", m.trim()),
-            None => "L'app s'est fermée de façon inattendue.".to_string(),
+            Some(m) => {
+                format!("{}\n{}", t("The app closed on an error:", "L'app s'est fermée sur une erreur :"), m.trim())
+            }
+            None => t("The app closed unexpectedly.", "L'app s'est fermée de façon inattendue.").to_string(),
         };
         if let Some(f) = fallback {
             s.push_str(&format!("\n→ {f}."));
         }
-        s.push_str("\nTouche « Envoyer le rapport » et colle-le dans la conversation.");
+        s.push_str(t(
+            "\nTap « Send the report » and paste it into the conversation.",
+            "\nTouche « Envoyer le rapport » et colle-le dans la conversation.",
+        ));
         s
     });
     let profile = storage::Profile::load_or_create();

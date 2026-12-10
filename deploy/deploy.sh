@@ -1,31 +1,25 @@
 #!/usr/bin/env bash
-# Publishes a NEON·FORGE release: packs the download page with the APK and the
-# Linux server binary, uploads it, then runs setup.sh and install.sh remotely.
+# Puts NEON·FORGE's page online at https://<host>/mobile/ (the old /project-mobile/ redirects there):
+# packs the page, uploads it, runs setup.sh and install.sh there. The APK, the desktop game and the
+# server are downloads from the GitHub release, which the page lists through the site's
+# /shared/joko.js.
 #
-#   DEPLOY_HOST=example.org DEPLOY_USER=root ./deploy/deploy.sh <version> <apk> <server-binary>
+#   DEPLOY_HOST=example.org ./deploy/deploy.sh <version>
 #
-# Environment:
-#   DEPLOY_HOST      target machine (required)
-#   DEPLOY_USER      SSH user with root rights (default: root)
-#   DEPLOY_SSH_KEY   private key file (default: ~/.ssh/id_ed25519)
-#   DEPLOY_PATH      URL path of the page (default: /project-mobile)
+# Environment: DEPLOY_HOST (required), DEPLOY_USER (default root), DEPLOY_SSH_KEY (private key file,
+# default ~/.ssh/id_ed25519).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 version=${1:?version expected, e.g. v0.2.0}
-apk=${2:?APK path expected}
-server_bin=${3:?server binary path expected}
 host=${DEPLOY_HOST:?DEPLOY_HOST is not set}
 user=${DEPLOY_USER:-root}
 key=${DEPLOY_SSH_KEY:-$HOME/.ssh/id_ed25519}
-path=${DEPLOY_PATH:-/project-mobile}
 target="$user@$host"
 ssh_opts=(-i "$key" -o BatchMode=yes -o ConnectTimeout=20)
 
 say() { printf '==> %s\n' "$*"; }
 die() { echo "error: $*" >&2; exit 1; }
-[[ -f "$apk" ]] || die "no APK at $apk"
-[[ -f "$server_bin" ]] || die "no server binary at $server_bin"
 [[ -f "$key" ]] || die "no SSH key at $key"
 
 stage=$(mktemp -d)
@@ -34,10 +28,7 @@ say "staging $version"
 mkdir -p "$stage/site"
 cp deploy/setup.sh deploy/install.sh "$stage/"
 cp deploy/site/* "$stage/site/"
-cp "$apk" "$stage/site/neonforge.apk"
-cp "$server_bin" "$stage/site/neon-server-linux-x86_64"
-apk_mb=$(awk -v s="$(wc -c < "$apk")" 'BEGIN { printf "%.0f", s / 1048576 }')
-sed -i "s/@VERSION@/$version/g; s/@APK_MB@/$apk_mb/g; s/@DATE@/$(date -u +%Y-%m-%d)/g" "$stage/site/index.html"
+sed -i "s/__VERSION__/${version#v}/g" "$stage/site/index.html"
 tar -czf "$stage.tar.gz" -C "$stage" .
 
 remote=/tmp/project-mobile-deploy
@@ -52,10 +43,12 @@ tar -xzf $remote.tar.gz -C $remote
 cd $remote && sh setup.sh && sh install.sh
 rm -rf $remote $remote.tar.gz"
 
-url="https://$host$path/"
+url="https://$host/mobile/"
 say "checking $url"
 page=$(curl -s -o /dev/null -w '%{http_code}' "$url")
-apk_code=$(curl -sI -o /dev/null -w '%{http_code}' "${url}neonforge.apk")
-echo "    page $page, apk $apk_code"
-[[ "$page" == 200 && "$apk_code" == 200 ]] || die "the release is not reachable at $url"
+old=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "https://$host/project-mobile/")
+echo "    page $page, old address $old"
+[[ "$page" == 200 ]] || die "the page is not reachable at $url"
+[[ "$old" == "301 $url" ]] || die "/project-mobile/ does not redirect to $url"
+curl -s "$url" | grep -q "${version#v}" || die "the page does not show ${version#v}"
 say "online at $url"

@@ -2,6 +2,7 @@
 //! colors, no lighting or post-processing): stability on entry-level phones comes
 //! before looks.
 
+use crate::lang::t;
 use bevy::core_pipeline::tonemapping::{DebandDither, Tonemapping};
 use bevy::prelude::*;
 use bevy::render::view::Msaa;
@@ -30,7 +31,7 @@ impl Graphics {
     }
 
     pub fn backend_label(&self) -> &'static str {
-        if self.gl { "Moteur : OpenGL ES" } else { "Moteur : Vulkan" }
+        if self.gl { t("Engine: OpenGL ES", "Moteur : OpenGL ES") } else { t("Engine: Vulkan", "Moteur : Vulkan") }
     }
 }
 

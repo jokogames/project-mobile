@@ -1,5 +1,6 @@
 //! In-game UI: info, touch joystick, arrow to one's origin, nameplates.
 
+use crate::lang::t;
 use bevy::prelude::*;
 
 use super::camera::MainCamera;
@@ -124,9 +125,15 @@ fn spawn_hud(mut commands: Commands, world: Res<GameWorld>, mut joy: ResMut<Joys
 
     // Welcome message.
     let msg = if world.first_visit {
-        "Tu viens d'arriver. Ce monument marque ton point d'origine :\nil est unique et t'appartient."
+        t(
+            "You just arrived. This monument marks your point of origin:\nit is unique and yours.",
+            "Tu viens d'arriver. Ce monument marque ton point d'origine :\nil est unique et t'appartient.",
+        )
     } else {
-        "Bon retour. Ton monument d'origine t'attend toujours."
+        t(
+            "Welcome back. Your monument of origin is still waiting for you.",
+            "Bon retour. Ton monument d'origine t'attend toujours.",
+        )
     };
     commands.spawn((
         scoped,
@@ -253,10 +260,11 @@ fn update_info(
     let pos = player.single().map(|p| p.translation).unwrap_or_default();
     let online = world.players.len().max(1);
     t.0 = format!(
-        "{}  ·  {}\n{} en ligne · {} monuments\nx {:.0}  z {:.0}",
+        "{}  ·  {}\n{} {} · {} monuments\nx {:.0}  z {:.0}",
         info.name,
         mode,
         online,
+        crate::lang::t("online", "en ligne"),
         world.monuments.len(),
         pos.x,
         pos.z
@@ -280,7 +288,11 @@ fn attach_labels(
     }
     for (e, m) in &new_monuments {
         let mine = world.me == Some(m.owner);
-        let label = if mine { "Ton origine".to_string() } else { format!("Origine de {}", m.name) };
+        let label = if mine {
+            t("Your origin", "Ton origine").to_string()
+        } else {
+            format!("{} {}", t("Origin of", "Origine de"), m.name)
+        };
         commands.spawn((
             Label3d { target: e, height: 11.0 },
             DespawnOnExit(AppState::InGame),

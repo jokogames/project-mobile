@@ -6,6 +6,7 @@
 //!   discovery; other phones join it;
 //! - **Remote**: connection to a dedicated server (`neon-server`).
 
+use crate::lang::t;
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
@@ -35,8 +36,8 @@ impl NetMode {
     pub fn label(&self) -> String {
         match self {
             NetMode::Solo => "Solo".into(),
-            NetMode::Host { lan_addr: Some(a) } => format!("Hôte LAN · {a}"),
-            NetMode::Host { lan_addr: None } => "Hôte LAN".into(),
+            NetMode::Host { lan_addr: Some(a) } => format!("{} · {a}", t("LAN host", "Hôte LAN")),
+            NetMode::Host { lan_addr: None } => t("LAN host", "Hôte LAN").into(),
             NetMode::Remote { url } => format!("En ligne · {}", url.trim_start_matches("ws://")),
         }
     }
@@ -134,23 +135,23 @@ pub fn connect(commands: &mut Commands, profile: &Profile, mode: NetMode, now: f
         NetMode::Solo => {
             let server = start_in_background(ServerConfig {
                 bind: SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
-                world_name: "Monde solo".into(),
+                world_name: t("Solo world", "Monde solo").into(),
                 save_path: Some(data_dir().join("worlds/solo.bin")),
                 discoverable: false,
             })
-            .map_err(|e| format!("Serveur solo : {e}"))?;
+            .map_err(|e| format!("{} {e}", t("Solo server:", "Serveur solo :")))?;
             (format!("ws://127.0.0.1:{}", server.addr.port()), Some(server), NetMode::Solo)
         }
         NetMode::Host { .. } => {
             let cfg = |port| ServerConfig {
                 bind: SocketAddr::from((Ipv4Addr::UNSPECIFIED, port)),
-                world_name: format!("Monde de {}", profile.name),
+                world_name: format!("{} {}", t("World of", "Monde de"), profile.name),
                 save_path: Some(data_dir().join("worlds/lan.bin")),
                 discoverable: true,
             };
             let server = start_in_background(cfg(DEFAULT_PORT))
                 .or_else(|_| start_in_background(cfg(0)))
-                .map_err(|e| format!("Serveur LAN : {e}"))?;
+                .map_err(|e| format!("{} {e}", t("LAN server:", "Serveur LAN :")))?;
             let port = server.addr.port();
             let lan = neon_server::discovery::local_ipv4().map(|ip| format!("{ip}:{port}"));
             (format!("ws://127.0.0.1:{port}"), Some(server), NetMode::Host { lan_addr: lan })
@@ -198,7 +199,13 @@ fn connecting_timeout(
     if let Some(c) = conn
         && time.elapsed_secs_f64() - c.started_at > 8.0
     {
-        notice.0 = Some("Délai de connexion dépassé. Vérifie l'adresse et le Wi-Fi.".into());
+        notice.0 = Some(
+            t(
+                "Connection timed out. Check the address and the Wi-Fi.",
+                "Délai de connexion dépassé. Vérifie l'adresse et le Wi-Fi.",
+            )
+            .into(),
+        );
         next.set(AppState::Menu);
     }
 }
@@ -235,12 +242,12 @@ fn poll_network(
             WsEvent::Message(_) => {}
             WsEvent::Error(e) => {
                 warn!("Network error: {e}");
-                notice.0 = Some(format!("Connexion impossible : {e}"));
+                notice.0 = Some(format!("{} {e}", t("Cannot connect:", "Connexion impossible :")));
                 next.set(AppState::Menu);
             }
             WsEvent::Closed => {
                 if *state.get() != AppState::Menu {
-                    notice.0 = Some("Déconnecté du serveur.".into());
+                    notice.0 = Some(t("Disconnected from the server.", "Déconnecté du serveur.").into());
                     next.set(AppState::Menu);
                 }
             }

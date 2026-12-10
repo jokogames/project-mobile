@@ -20,6 +20,14 @@ log.workspace = true
 ewebsock = "0.8"
 bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui"] }
 
+# The system's language (src/lang.rs).
+sys-locale = "0.3"
+
+# The desktop game: installers and updates (src/update.rs); vpk in the CI is pinned to the same
+# version.
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
+velopack = "=1.3.39-g8d2844f"
+
 [target.'cfg(target_os = "android")'.dependencies]
 bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui", "android-native-activity"] }
 

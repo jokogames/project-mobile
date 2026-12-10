@@ -1,5 +1,6 @@
 //! Main menu: Solo, Host (LAN), Join (LAN / address).
 
+use crate::lang::t;
 use bevy::prelude::*;
 use neon_shared::protocol::Monument;
 
@@ -90,7 +91,7 @@ fn spawn_connecting(mut commands: Commands) {
             ..default()
         },
         DespawnOnExit(AppState::Connecting),
-        children![text("Connexion…", 26.0, palette::pastel(ACCENT2))],
+        children![text(t("Connecting…", "Connexion…"), 26.0, palette::pastel(ACCENT2))],
     ));
 }
 
@@ -207,7 +208,8 @@ fn rebuild_menu(
         commands
             .spawn(text(
                 format!(
-                    "auto-usinage en réseau · v{} ({})",
+                    "{} · v{} ({})",
+                    t("networked automation", "auto-usinage en réseau"),
                     env!("CARGO_PKG_VERSION"),
                     option_env!("NEON_BUILD").map(|b| format!("build {b}")).unwrap_or("dev".into())
                 ),
@@ -217,7 +219,7 @@ fn rebuild_menu(
             .id(),
         commands
             .spawn((
-                text(format!("Pilote : {}", profile.name), 15.0, palette::pastel(hue)),
+                text(format!("{} {}", t("Pilot:", "Pilote :"), profile.name), 15.0, palette::pastel(hue)),
                 Node { margin: UiRect::bottom(Val::Px(12.0)), ..default() },
             ))
             .id(),
@@ -258,8 +260,10 @@ fn rebuild_menu(
             let w = Val::Px(260.0);
             let b = [
                 commands.spawn(button("Solo", ACCENT2, w, UiAction::Solo)).id(),
-                commands.spawn(button("Héberger (réseau local)", 260.0, w, UiAction::Host)).id(),
-                commands.spawn(button("Rejoindre", ACCENT, w, UiAction::OpenJoin)).id(),
+                commands
+                    .spawn(button(t("Host (local network)", "Héberger (réseau local)"), 260.0, w, UiAction::Host))
+                    .id(),
+                commands.spawn(button(t("Join", "Rejoindre"), ACCENT, w, UiAction::OpenJoin)).id(),
             ];
             commands.entity(root).add_children(&b);
             // Settings: small buttons at the bottom right.
@@ -274,7 +278,9 @@ fn rebuild_menu(
                 })
                 .id();
             if crate::report::exists() {
-                let e = commands.spawn(small_button("Envoyer le rapport", 10.0, UiAction::ShareReport)).id();
+                let e = commands
+                    .spawn(small_button(t("Send the report", "Envoyer le rapport"), 10.0, UiAction::ShareReport))
+                    .id();
                 commands.entity(settings).add_child(e);
             }
             if cfg!(target_os = "android") {
@@ -298,17 +304,22 @@ fn rebuild_menu(
             // Left column: games found on the local network.
             let left =
                 commands.spawn(Node { flex_direction: FlexDirection::Column, width: Val::Px(250.0), ..default() }).id();
-            let title = commands.spawn(text("Réseau local", 16.0, palette::TEXT_DIM)).id();
+            let title = commands.spawn(text(t("Local network", "Réseau local"), 16.0, palette::TEXT_DIM)).id();
             let list = commands.spawn((LanList, Node { flex_direction: FlexDirection::Column, ..default() })).id();
             let mut left_children = vec![title, list];
             if let Some(url) = DEFAULT_SERVER {
                 left_children.push(
                     commands
-                        .spawn(button("Serveur public", 50.0, Val::Px(240.0), UiAction::ConnectTo(url.into())))
+                        .spawn(button(
+                            t("Public server", "Serveur public"),
+                            50.0,
+                            Val::Px(240.0),
+                            UiAction::ConnectTo(url.into()),
+                        ))
                         .id(),
                 );
             }
-            left_children.push(commands.spawn(button("Retour", 230.0, Val::Px(240.0), UiAction::Back)).id());
+            left_children.push(commands.spawn(button(t("Back", "Retour"), 230.0, Val::Px(240.0), UiAction::Back)).id());
             commands.entity(left).add_children(&left_children);
 
             // Right column: address + keypad.
@@ -344,7 +355,7 @@ fn rebuild_menu(
             }
             let last = commands.spawn(Node { flex_direction: FlexDirection::Row, ..default() }).id();
             let bs = commands.spawn(key("<", 10.0, UiAction::Backspace)).id();
-            let ok = commands.spawn(button("Connecter", ACCENT, Val::Px(112.0), UiAction::Connect)).id();
+            let ok = commands.spawn(button(t("Connect", "Connecter"), ACCENT, Val::Px(112.0), UiAction::Connect)).id();
             commands.entity(last).add_children(&[bs, ok]);
             kids.push(last);
             commands.entity(right).add_children(&kids);
@@ -387,7 +398,7 @@ fn refresh_lan_list(
     *last = current.clone();
     commands.entity(list).despawn_related::<Children>();
     if current.is_empty() {
-        let t = commands.spawn(text("Recherche…", 14.0, palette::TEXT_DIM)).id();
+        let t = commands.spawn(text(t("Searching…", "Recherche…"), 14.0, palette::TEXT_DIM)).id();
         commands.entity(list).add_child(t);
     }
     for (addr, name, players) in current {
